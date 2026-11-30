@@ -1,0 +1,168 @@
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Handyman.Tests
+{
+    public class LayoutViewTests
+    {
+        GameObject root, prefab;
+        LayoutView view;
+        Catalog catalog;
+        LayoutHistory H => view.History;
+
+        [SetUp]
+        public void SetUp()
+        {
+            prefab = new GameObject("SofaPrefab");
+            catalog = ScriptableObject.CreateInstance<Catalog>();
+            catalog.placeables.Add(new Placeable { id = "sofa", prefab = prefab, size = new Vector3(2, 0.8f, 0.9f) });
+            root = new GameObject("Layout");
+            view = root.AddComponent<LayoutView>();
+            view.Catalog = catalog;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(root);
+            Object.DestroyImmediate(prefab);
+            Object.DestroyImmediate(catalog);
+        }
+
+        LayoutElement[] Elements(LayoutElementKind kind) =>
+            root.GetComponentsInChildren<LayoutElement>(true).Where(e => e.Kind == kind && e.gameObject.activeInHierarchy).ToArray();
+
+        string WallWithDoor()
+        {
+            var w = H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f)).WallId;
+            return H.Execute(new AddOpening(w, OpeningKind.Door, new OpeningShape { Offset = 1, Width = 1, Height = 2.1f })).OpeningId;
+        }
+
+        Collider Blocker(string doorId) =>
+            Elements(LayoutElementKind.Opening).Single(e => e.Id == doorId).GetComponents<BoxCollider>().Single(c => !c.isTrigger);
+
+        [Test]
+        public void EachWallBecomesOneMeshWithOneColliderPerSolidPiece()
+        {
+            var w = H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f)).WallId;
+            H.Execute(new AddOpening(w, OpeningKind.Window, new OpeningShape { Offset = 1, Width = 1, Height = 1, Sill = 1 }));
+            var wall = Elements(LayoutElementKind.Wall).Single();
+            Assert.AreEqual(w, wall.Id);
+            Assert.NotNull(wall.GetComponent<MeshFilter>().sharedMesh);
+            int pieces = LayoutGeometry.SolidPieces(view.Layout, view.Layout.GetWall(w)).Count;
+            Assert.AreEqual(pieces, wall.GetComponents<BoxCollider>().Length);
+        }
+
+        [Test]
+        public void WallsFollowTheLayoutAfterEveryEdit()
+        {
+            var w = H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f)).WallId;
+            H.Execute(new AddWall(new Vector2(4, 0), new Vector2(4, 3), 0.2f, 2.7f));
+            Assert.AreEqual(2, Elements(LayoutElementKind.Wall).Length);
+            H.Execute(new RemoveWall(w));
+            Assert.AreEqual(1, Elements(LayoutElementKind.Wall).Length);
+            H.Undo();
+            Assert.AreEqual(2, Elements(LayoutElementKind.Wall).Length);
+        }
+
+        [Test]
+        public void ClosedWindowsStillBlockPassage()
+        {
+            var w = H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f)).WallId;
+            var id = H.Execute(new AddOpening(w, OpeningKind.Window, new OpeningShape { Offset = 1, Width = 1, Height = 1, Sill = 0 })).OpeningId;
+            var window = Elements(LayoutElementKind.Opening).Single(e => e.Id == id);
+            Assert.IsTrue(window.GetComponent<BoxCollider>().enabled);
+            Assert.IsFalse(window.GetComponent<BoxCollider>().isTrigger);
+        }
+
+        [Test]
+        public void DoorBlocksUntilFullyOpenAndBlocksAgainAsSoonAsItCloses()
+        {
+            var d = WallWithDoor();
+            Assert.AreEqual(DoorState.Closed, view.GetDoorState(d));
+            Assert.IsTrue(Blocker(d).enabled);
+
+            view.OpenDoor(d);
+            Assert.AreEqual(DoorState.Opening, view.GetDoorState(d));
+            view.StepDoors(LayoutView.DoorSeconds / 2);
+            Assert.IsTrue(Blocker(d).enabled);
+            view.StepDoors(LayoutView.DoorSeconds);
+            Assert.AreEqual(DoorState.Open, view.GetDoorState(d));
+            Assert.IsFalse(Blocker(d).enabled);
+
+            view.CloseDoor(d);
+            Assert.AreEqual(DoorState.Closing, view.GetDoorState(d));
+            Assert.IsTrue(Blocker(d).enabled);
+            view.StepDoors(LayoutView.DoorSeconds);
+            Assert.AreEqual(DoorState.Closed, view.GetDoorState(d));
+        }
+
+        [Test]
+        public void ReversingADoorMidSwingContinuesFromWhereItIs()
+        {
+            var d = WallWithDoor();
+            view.OpenDoor(d);
+            view.StepDoors(LayoutView.DoorSeconds / 2);
+            view.CloseDoor(d);
+            view.StepDoors(LayoutView.DoorSeconds / 2 + 0.001f);
+            Assert.AreEqual(DoorState.Closed, view.GetDoorState(d));
+        }
+
+        [Test]
+        public void DoorStateSurvivesUnrelatedEdits()
+        {
+            var d = WallWithDoor();
+            view.OpenDoor(d);
+            view.StepDoors(1);
+            H.Execute(new PlaceObject("sofa", new Vector2(2, 2)));
+            Assert.AreEqual(DoorState.Open, view.GetDoorState(d));
+            Assert.IsFalse(Blocker(d).enabled);
+        }
+
+        [Test]
+        public void DoorStateEventsReportEachTransition()
+        {
+            var d = WallWithDoor();
+            var seen = new System.Collections.Generic.List<DoorState>();
+            view.DoorStateChanged += (id, s) => { if (id == d) seen.Add(s); };
+            view.ToggleDoor(d);
+            view.StepDoors(1);
+            view.ToggleDoor(d);
+            view.StepDoors(1);
+            CollectionAssert.AreEqual(new[] { DoorState.Opening, DoorState.Open, DoorState.Closing, DoorState.Closed }, seen);
+        }
+
+        [Test]
+        public void UnknownDoorsAreReported()
+        {
+            WallWithDoor();
+            Assert.Throws<LayoutException>(() => view.OpenDoor("door-404"));
+        }
+
+        [Test]
+        public void PlacedObjectsAreInstantiatedFromTheCatalog()
+        {
+            var id = H.Execute(new PlaceObject("sofa", new Vector2(1, 2), 90, 2)).ObjectId;
+            var o = Elements(LayoutElementKind.PlacedObject).Single();
+            Assert.AreEqual(id, o.Id);
+            Assert.AreEqual(new Vector3(1, 0, 2), o.transform.localPosition);
+            Assert.AreEqual(90f, o.transform.localEulerAngles.y, 1e-3);
+            Assert.AreEqual(2f, o.transform.localScale.x, 1e-5);
+            Assert.NotNull(o.GetComponent<BoxCollider>(), "prefabs without colliders get a footprint box for picking");
+        }
+
+        [Test]
+        public void PlaceablesMissingFromTheCatalogAreReported()
+        {
+            var e = Assert.Throws<LayoutException>(() => H.Execute(new PlaceObject("piano", Vector2.zero)));
+            StringAssert.Contains("piano", e.Message);
+        }
+
+        [Test]
+        public void WallsWithAnUnknownStyleAreReported()
+        {
+            Assert.Throws<LayoutException>(() => H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f, "marble")));
+        }
+    }
+}
