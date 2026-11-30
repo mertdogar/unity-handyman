@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace Handyman
+{
+    public class LayoutException : Exception
+    {
+        public LayoutException(string message) : base(message) { }
+    }
+
+    public sealed class Node
+    {
+        public string Id { get; }
+        public Vector2 Position { get; internal set; }
+        internal Node(string id, Vector2 position) { Id = id; Position = position; }
+    }
+
+    public enum OpeningKind { Window, Door }
+
+    public struct OpeningShape
+    {
+        public float Offset, Width, Height, Sill;
+        public bool HingeAtEnd, SwingFlipped;
+    }
+
+    public sealed class Opening
+    {
+        public string Id { get; }
+        public OpeningKind Kind { get; }
+        public OpeningShape Shape { get; internal set; }
+        public float Bottom => Kind == OpeningKind.Door ? 0 : Shape.Sill;
+        internal Opening(string id, OpeningKind kind, OpeningShape shape) { Id = id; Kind = kind; Shape = shape; }
+    }
+
+    public sealed class Wall
+    {
+        public string Id { get; }
+        public Node Start { get; internal set; }
+        public Node End { get; internal set; }
+        public float Thickness { get; internal set; }
+        public float Height { get; internal set; }
+        public string StyleId { get; internal set; }
+        public IReadOnlyList<Opening> Openings => openings;
+        internal readonly List<Opening> openings = new();
+
+        internal Wall(string id, Node start, Node end, float thickness, float height, string styleId)
+        {
+            Id = id; Start = start; End = end; Thickness = thickness; Height = height; StyleId = styleId;
+        }
+
+        public float Length => Vector2.Distance(Start.Position, End.Position);
+        public Vector2 Direction => (End.Position - Start.Position).normalized;
+        public float Along(Vector2 p) => Vector2.Dot(p - Start.Position, Direction);
+        public float Across(Vector2 p) => Vector2.Distance(p, Start.Position + Direction * Along(p));
+        public Vector2 PointAt(float along) => Start.Position + Direction * along;
+        public bool Touches(Node n) => Start == n || End == n;
+    }
+
+    public sealed class PlacedObject
+    {
+        public string Id { get; }
+        public string PlaceableId { get; }
+        public Vector2 Position { get; internal set; }
+        public float Rotation { get; internal set; }
+        public float Scale { get; internal set; }
+        internal PlacedObject(string id, string placeableId, Vector2 position, float rotation, float scale)
+        {
+            Id = id; PlaceableId = placeableId; Position = position; Rotation = rotation; Scale = scale;
+        }
+    }
+
+    // Read-only to game code; changed only through commands on a LayoutHistory.
+    public sealed class Layout
+    {
+        public const float Epsilon = 1e-3f;
+        public const float MinWallLength = 0.05f;
+
+        internal readonly List<Node> nodes = new();
+        internal readonly List<Wall> walls = new();
+        internal readonly List<PlacedObject> objects = new();
+        internal int nextId;
+
+        public IReadOnlyList<Node> Nodes => nodes;
+        public IReadOnlyList<Wall> Walls => walls;
+        public IReadOnlyList<PlacedObject> Objects => objects;
+
+        public Node GetNode(string id) => nodes.FirstOrDefault(n => n.Id == id) ?? throw new LayoutException($"No node \"{id}\"");
+        public Wall GetWall(string id) => walls.FirstOrDefault(w => w.Id == id) ?? throw new LayoutException($"No wall \"{id}\"");
+        public PlacedObject GetObject(string id) => objects.FirstOrDefault(o => o.Id == id) ?? throw new LayoutException($"No placed object \"{id}\"");
+
+        public Opening GetOpening(string id, out Wall wall)
+        {
+            foreach (var w in walls)
+                foreach (var o in w.openings)
+                    if (o.Id == id) { wall = w; return o; }
+            throw new LayoutException($"No opening \"{id}\"");
+        }
+
+        public IEnumerable<Wall> WallsAt(Node n) => walls.Where(w => w.Touches(n));
+
+        public Node FindNode(Vector2 p, float radius, Node exclude = null) =>
+            nodes.Where(n => n != exclude && Vector2.Distance(n.Position, p) <= radius)
+                 .OrderBy(n => Vector2.Distance(n.Position, p)).FirstOrDefault();
+
+        // The wall whose centerline passes within `margin` of its face, away from its ends.
+        public Wall FindWallInterior(Vector2 p, float margin, out float along, Node exclude = null)
+        {
+            Wall best = null; along = 0; float bestD = float.MaxValue;
+            foreach (var w in walls)
+            {
+                if (exclude != null && w.Touches(exclude)) continue;
+                float t = w.Along(p), d = w.Across(p);
+                if (t <= Epsilon || t >= w.Length - Epsilon || d > w.Thickness / 2 + margin || d >= bestD) continue;
+                best = w; bestD = d; along = t;
+            }
+            return best;
+        }
+
+        public Layout Clone()
+        {
+            var c = new Layout { nextId = nextId };
+            var map = new Dictionary<Node, Node>();
+            foreach (var n in nodes) { var m = new Node(n.Id, n.Position); map[n] = m; c.nodes.Add(m); }
+            foreach (var w in walls)
+            {
+                var cw = new Wall(w.Id, map[w.Start], map[w.End], w.Thickness, w.Height, w.StyleId);
+                cw.openings.AddRange(w.openings.Select(o => new Opening(o.Id, o.Kind, o.Shape)));
+                c.walls.Add(cw);
+            }
+            c.objects.AddRange(objects.Select(o => new PlacedObject(o.Id, o.PlaceableId, o.Position, o.Rotation, o.Scale)));
+            return c;
+        }
+
+        // ---------- mutations used by commands ----------
+
+        internal string NewId(string prefix) => $"{prefix}-{++nextId}";
+
+        internal Node AddNode(Vector2 p) { var n = new Node(NewId("node"), p); nodes.Add(n); return n; }
+
+        // The node at p: an existing node, a new node splitting a wall's interior, or a new free node.
+        internal Node ResolvePoint(Vector2 p)
+        {
+            var n = FindNode(p, Epsilon);
+            if (n != null) return n;
+            var w = FindWallInterior(p, 0, out float along);
+            if (w != null && w.Across(p) <= Epsilon) return SplitWall(w, along);
+            return AddNode(p);
+        }
+
+        internal Node SplitWall(Wall w, float along)
+        {
+            foreach (var o in w.openings)
+                if (o.Shape.Offset < along - Epsilon && o.Shape.Offset + o.Shape.Width > along + Epsilon)
+                    throw new LayoutException($"Splitting wall \"{w.Id}\" would cut through opening \"{o.Id}\"");
+            var n = AddNode(w.PointAt(along));
+            var second = new Wall(NewId("wall"), n, w.End, w.Thickness, w.Height, w.StyleId);
+            foreach (var o in w.openings.Where(o => o.Shape.Offset >= along - Epsilon).ToList())
+            {
+                var s = o.Shape;
+                s.Offset -= along;
+                o.Shape = s;
+                w.openings.Remove(o);
+                second.openings.Add(o);
+            }
+            w.End = n;
+            walls.Add(second);
+            return n;
+        }
+
+        internal Wall AddWall(Node a, Node b, float thickness, float height, string styleId)
+        {
+            if (a == b) throw new LayoutException("A wall needs two different ends");
+            if (walls.Any(w => (w.Start == a && w.End == b) || (w.Start == b && w.End == a)))
+                throw new LayoutException("A wall already joins these nodes");
+            var wall = new Wall(NewId("wall"), a, b, thickness, height, styleId);
+            walls.Add(wall);
+            return wall;
+        }
+
+        internal void MergeNode(Node from, Node into)
+        {
+            foreach (var w in walls) { if (w.Start == from) w.Start = into; if (w.End == from) w.End = into; }
+            walls.RemoveAll(w => w.Start == w.End);
+            var seen = new HashSet<(Node, Node)>();
+            walls.RemoveAll(w => !seen.Add(string.CompareOrdinal(w.Start.Id, w.End.Id) < 0 ? (w.Start, w.End) : (w.End, w.Start)));
+            Prune();
+        }
+
+        internal void Prune() => nodes.RemoveAll(n => !walls.Any(w => w.Touches(n)));
+
+        internal void Validate(IEnumerable<Wall> changed)
+        {
+            foreach (var w in changed)
+            {
+                if (w.Length < MinWallLength) throw new LayoutException($"Wall \"{w.Id}\" would be shorter than {MinWallLength} m");
+                if (w.Thickness <= 0 || w.Height <= 0) throw new LayoutException($"Wall \"{w.Id}\" needs a positive thickness and height");
+                foreach (var o in w.openings)
+                    if (!LayoutGeometry.Fits(w, o.Kind, o.Shape, o.Id))
+                        throw new LayoutException($"Opening \"{o.Id}\" would no longer fit in wall \"{w.Id}\"");
+            }
+        }
+    }
+}

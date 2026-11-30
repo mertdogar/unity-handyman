@@ -1,0 +1,332 @@
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Handyman.Tests
+{
+    public class LayoutTests
+    {
+        LayoutHistory h;
+        Layout L => h.Layout;
+
+        [SetUp] public void SetUp() => h = new LayoutHistory();
+
+        string Wall(float x1, float y1, float x2, float y2, float t = 0.2f, float height = 2.7f) =>
+            h.Execute(new AddWall(new Vector2(x1, y1), new Vector2(x2, y2), t, height)).WallId;
+
+        string Door(string wall, float offset, float width = 0.9f, float height = 2.1f) =>
+            h.Execute(new AddOpening(wall, OpeningKind.Door, new OpeningShape { Offset = offset, Width = width, Height = height })).OpeningId;
+
+        string Window(string wall, float offset, float sill, float width = 1f, float height = 1f) =>
+            h.Execute(new AddOpening(wall, OpeningKind.Window, new OpeningShape { Offset = offset, Width = width, Height = height, Sill = sill })).OpeningId;
+
+        static string Describe(Layout l) =>
+            string.Join("|", l.Walls.Select(w => $"{w.Id}:{w.Start.Id}({w.Start.Position.x:0.##},{w.Start.Position.y:0.##})->{w.End.Id}({w.End.Position.x:0.##},{w.End.Position.y:0.##})[{string.Join(",", w.Openings.Select(o => $"{o.Id}@{o.Shape.Offset:0.##}"))}]"))
+            + "#" + string.Join("|", l.Objects.Select(o => $"{o.Id}:{o.PlaceableId}({o.Position.x:0.##},{o.Position.y:0.##})r{o.Rotation:0}s{o.Scale:0.##}"));
+
+        // ---------- walls and junctions ----------
+
+        [Test]
+        public void ChainedWallsShareANode()
+        {
+            Wall(0, 0, 4, 0);
+            Wall(4, 0, 4, 3);
+            Assert.AreEqual(2, L.Walls.Count);
+            Assert.AreEqual(3, L.Nodes.Count);
+            Assert.AreSame(L.Walls[0].End, L.Walls[1].Start);
+        }
+
+        [Test]
+        public void LCornerExtendsBothWallsByHalfTheOtherThickness()
+        {
+            var a = L.GetWall(Wall(0, 0, 4, 0, t: 0.2f));
+            Wall(4, 0, 4, 3, t: 0.4f);
+            a = L.GetWall(a.Id);
+            var b = L.Walls[1];
+            Assert.AreEqual(0.2f, LayoutGeometry.EndExtension(L, a, a.End), 1e-5);
+            Assert.AreEqual(0f, LayoutGeometry.EndExtension(L, a, a.Start), 1e-5);
+            Assert.AreEqual(0.1f, LayoutGeometry.EndExtension(L, b, b.Start), 1e-5);
+        }
+
+        [Test]
+        public void CollinearWallsDoNotExtendIntoEachOther()
+        {
+            Wall(0, 0, 4, 0);
+            Wall(4, 0, 8, 0);
+            var a = L.Walls[0];
+            Assert.AreEqual(0f, LayoutGeometry.EndExtension(L, a, a.End), 1e-5);
+        }
+
+        [Test]
+        public void WallEndingOnAnotherWallMakesATJunction()
+        {
+            Wall(0, 0, 6, 0);
+            Wall(3, 0, 3, 4);
+            Assert.AreEqual(3, L.Walls.Count);
+            var junction = L.FindNode(new Vector2(3, 0), 0.01f);
+            Assert.NotNull(junction);
+            Assert.AreEqual(3, L.WallsAt(junction).Count());
+            var stem = L.Walls.Single(w => Mathf.Abs(w.Direction.y) > 0.5f);
+            Assert.AreEqual(0.1f, LayoutGeometry.EndExtension(L, stem, junction), 1e-5);
+        }
+
+        [Test]
+        public void SplittingAWallMovesOpeningsToTheCorrectHalf()
+        {
+            var w = Wall(0, 0, 6, 0);
+            var left = Window(w, 1, 1);
+            var right = Window(w, 4, 1);
+            Wall(3, 0, 3, 4);
+            var leftWall = L.GetOpening(left, out var lw);
+            var rightOpening = L.GetOpening(right, out var rw);
+            Assert.AreNotSame(lw, rw);
+            Assert.AreEqual(1f, leftWall.Shape.Offset, 1e-5);
+            Assert.AreEqual(1f, rightOpening.Shape.Offset, 1e-5);
+        }
+
+        [Test]
+        public void SplittingThroughAnOpeningIsRefusedAndChangesNothing()
+        {
+            var w = Wall(0, 0, 6, 0);
+            Door(w, 2.5f, width: 1f);
+            var before = Describe(L);
+            Assert.Throws<LayoutException>(() => Wall(3, 0, 3, 4));
+            Assert.AreEqual(before, Describe(L));
+        }
+
+        [Test]
+        public void TooShortOrDuplicateWallsAreRefused()
+        {
+            Wall(0, 0, 4, 0);
+            Assert.Throws<LayoutException>(() => Wall(1, 1, 1.01f, 1));
+            Assert.Throws<LayoutException>(() => Wall(4, 0, 0, 0));
+            Assert.AreEqual(1, L.Walls.Count);
+        }
+
+        [Test]
+        public void RemovingAWallPrunesOnlyOrphanNodes()
+        {
+            var a = Wall(0, 0, 4, 0);
+            Wall(4, 0, 4, 3);
+            h.Execute(new RemoveWall(a));
+            Assert.AreEqual(1, L.Walls.Count);
+            Assert.AreEqual(2, L.Nodes.Count);
+        }
+
+        [Test]
+        public void RemovingANodeRemovesItsWalls()
+        {
+            Wall(0, 0, 4, 0);
+            Wall(4, 0, 4, 3);
+            Wall(4, 3, 0, 3);
+            h.Execute(new RemoveNode(L.FindNode(new Vector2(4, 0), 0.01f).Id));
+            Assert.AreEqual(1, L.Walls.Count);
+            Assert.AreEqual(2, L.Nodes.Count);
+        }
+
+        // ---------- moving and connecting ----------
+
+        [Test]
+        public void DroppingANodeOnAnotherMergesThem()
+        {
+            Wall(0, 0, 4, 0);
+            Wall(4, 0, 4, 3);
+            Wall(4, 3, 0, 3.5f);
+            var loose = L.FindNode(new Vector2(0, 3.5f), 0.01f);
+            var result = h.Execute(new MoveNode(loose.Id, new Vector2(0, 0)));
+            Assert.AreEqual(3, L.Nodes.Count);
+            Assert.AreEqual(L.FindNode(Vector2.zero, 0.01f).Id, result.ResultNodeId);
+            Assert.AreEqual(2, L.WallsAt(L.GetNode(result.ResultNodeId)).Count());
+        }
+
+        [Test]
+        public void MergingRemovesTheWallBetweenTheMergedNodesAndDuplicates()
+        {
+            Wall(0, 0, 4, 0);
+            Wall(4, 0, 4, 3);
+            var end = L.FindNode(new Vector2(4, 3), 0.01f);
+            h.Execute(new MoveNode(end.Id, new Vector2(4, 0)));
+            Assert.AreEqual(1, L.Walls.Count);
+        }
+
+        [Test]
+        public void DroppingANodeOnAWallMakesATJunction()
+        {
+            Wall(0, 0, 6, 0);
+            Wall(3, 2, 3, 5);
+            var end = L.FindNode(new Vector2(3, 2), 0.01f);
+            h.Execute(new MoveNode(end.Id, new Vector2(3, 0)));
+            Assert.AreEqual(3, L.Walls.Count);
+            Assert.AreEqual(3, L.WallsAt(L.FindNode(new Vector2(3, 0), 0.01f)).Count());
+        }
+
+        [Test]
+        public void MovingWithoutConnectLeavesNodesApart()
+        {
+            Wall(0, 0, 6, 0);
+            Wall(3, 2, 3, 5);
+            var end = L.FindNode(new Vector2(3, 2), 0.01f);
+            h.Execute(new MoveNode(end.Id, new Vector2(3, 0), connect: false));
+            Assert.AreEqual(2, L.Walls.Count);
+            Assert.AreEqual(4, L.Nodes.Count);
+        }
+
+        [Test]
+        public void ShrinkingAWallBelowItsDoorIsRefused()
+        {
+            var w = Wall(0, 0, 6, 0);
+            Door(w, 4f);
+            var end = L.GetWall(w).End;
+            var before = Describe(L);
+            Assert.Throws<LayoutException>(() => h.Execute(new MoveNode(end.Id, new Vector2(4.5f, 0))));
+            Assert.AreEqual(before, Describe(L));
+        }
+
+        [Test]
+        public void MovingAWallDragsConnectedWallsAlong()
+        {
+            Wall(0, 0, 4, 0);
+            var side = Wall(4, 0, 4, 3);
+            var top = Wall(4, 3, 0, 3);
+            h.Execute(new MoveWall(side, new Vector2(1, 0)));
+            Assert.AreEqual(5f, L.GetWall(top).Length, 1e-4);
+            Assert.AreEqual(5f, L.Walls[0].Length, 1e-4);
+        }
+
+        [Test]
+        public void LoweringAWallBelowItsWindowIsRefused()
+        {
+            var w = Wall(0, 0, 4, 0);
+            Window(w, 1, sill: 1f, height: 1.2f);
+            Assert.Throws<LayoutException>(() => h.Execute(new SetWall(w, 0.2f, 2f)));
+            Assert.AreEqual(2.7f, L.GetWall(w).Height, 1e-5);
+        }
+
+        // ---------- openings ----------
+
+        [Test]
+        public void OpeningsMustFitAndNotOverlap()
+        {
+            var w = Wall(0, 0, 4, 0);
+            Door(w, 1);
+            Assert.Throws<LayoutException>(() => Door(w, 1.5f));
+            Assert.Throws<LayoutException>(() => Door(w, 3.5f));
+            Assert.Throws<LayoutException>(() => Window(w, 0.5f, sill: 2f, height: 1f));
+            Assert.AreEqual(1, L.GetWall(w).Openings.Count);
+        }
+
+        [Test]
+        public void AWindowCanSitAboveADoor()
+        {
+            var w = Wall(0, 0, 4, 0, height: 3.5f);
+            Door(w, 1, height: 2.1f);
+            Assert.DoesNotThrow(() => Window(w, 1, sill: 2.3f, height: 0.8f));
+        }
+
+        [Test]
+        public void SolidPiecesLeaveTheOpeningEmpty()
+        {
+            var w = Wall(0, 0, 4, 0);
+            Door(w, 1, width: 1f, height: 2f);
+            var pieces = LayoutGeometry.SolidPieces(L, L.GetWall(w));
+            float area = pieces.Sum(p => p.width * p.height);
+            Assert.AreEqual(4f * 2.7f - 1f * 2f, area, 1e-4);
+            var hole = new Rect(1, 0, 1, 2);
+            Assert.IsFalse(pieces.Any(p => p.Overlaps(hole)));
+        }
+
+        [Test]
+        public void SlidingAnOpeningIntoAnotherIsRefused()
+        {
+            var w = Wall(0, 0, 6, 0);
+            Door(w, 0.5f);
+            var win = Window(w, 3, sill: 0.5f);
+            Assert.Throws<LayoutException>(() => h.Execute(new SetOpening(win, new OpeningShape { Offset = 0.8f, Width = 1, Height = 1, Sill = 0.5f })));
+            Assert.DoesNotThrow(() => h.Execute(new SetOpening(win, new OpeningShape { Offset = 4, Width = 1, Height = 1, Sill = 0.5f })));
+        }
+
+        // ---------- placed objects ----------
+
+        [Test]
+        public void ObjectsCanBePlacedMovedAndRemoved()
+        {
+            var id = h.Execute(new PlaceObject("sofa", new Vector2(1, 2), 90)).ObjectId;
+            h.Execute(new SetObjectTransform(id, new Vector2(2, 2), 180, 1.5f));
+            var o = L.GetObject(id);
+            Assert.AreEqual(new Vector2(2, 2), o.Position);
+            Assert.AreEqual(180f, o.Rotation);
+            Assert.AreEqual(1.5f, o.Scale);
+            h.Execute(new RemoveObject(id));
+            Assert.AreEqual(0, L.Objects.Count);
+            Assert.Throws<LayoutException>(() => h.Execute(new PlaceObject("", Vector2.zero)));
+        }
+
+        // ---------- history ----------
+
+        [Test]
+        public void UndoAndRedoRestoreExactState()
+        {
+            var w = Wall(0, 0, 4, 0);
+            var s0 = Describe(L);
+            Door(w, 1);
+            var s1 = Describe(L);
+            h.Execute(new PlaceObject("table", new Vector2(2, 2)));
+            var s2 = Describe(L);
+
+            h.Undo(); Assert.AreEqual(s1, Describe(L));
+            h.Undo(); Assert.AreEqual(s0, Describe(L));
+            h.Redo(); Assert.AreEqual(s1, Describe(L));
+            h.Redo(); Assert.AreEqual(s2, Describe(L));
+        }
+
+        [Test]
+        public void NewEditAfterUndoDropsTheRedoBranch()
+        {
+            Wall(0, 0, 4, 0);
+            Wall(4, 0, 4, 3);
+            h.Undo();
+            Wall(4, 0, 8, 0);
+            Assert.IsFalse(h.CanRedo);
+            Assert.AreEqual(2, h.Applied.Count());
+        }
+
+        [Test]
+        public void IdsAreStableAcrossUndoAndRedo()
+        {
+            var w = Wall(0, 0, 4, 0);
+            var d = Door(w, 1);
+            h.Undo(); h.Redo();
+            Assert.AreEqual(OpeningKind.Door, L.GetOpening(d, out var wall).Kind);
+            Assert.AreEqual(w, wall.Id);
+        }
+
+        [Test]
+        public void FailedEditsAreNotRecorded()
+        {
+            var w = Wall(0, 0, 4, 0);
+            Assert.Throws<LayoutException>(() => Door(w, 10));
+            Assert.AreEqual(1, h.Applied.Count());
+        }
+
+        [Test]
+        public void ReplayingTheSameCommandsOnAFreshLayoutGivesTheSameLayout()
+        {
+            Wall(0, 0, 6, 0);
+            Wall(3, 0, 3, 4);
+            Door(L.Walls[0].Id, 0.5f);
+            h.Execute(new PlaceObject("bed", new Vector2(1, 1)));
+            var copy = new LayoutHistory();
+            foreach (var c in h.Applied) copy.Execute(c);
+            Assert.AreEqual(Describe(L), Describe(copy.Layout));
+        }
+
+        [Test]
+        public void ClonesAreIndependent()
+        {
+            var w = Wall(0, 0, 4, 0);
+            var clone = L.Clone();
+            h.Execute(new MoveWall(w, new Vector2(0, 1)));
+            Assert.AreEqual(0f, clone.GetWall(w).Start.Position.y);
+        }
+    }
+}

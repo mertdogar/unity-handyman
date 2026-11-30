@@ -1,0 +1,274 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace Handyman
+{
+    // One change to a layout. Commands are plain data and deterministic: applying the same commands
+    // to the same layout always yields the same result, including generated ids. See ADR 0001.
+    public abstract class LayoutCommand
+    {
+        internal abstract void Apply(Layout layout);
+
+        protected static void ValidateAround(Layout layout, params Node[] nodes) =>
+            layout.Validate(layout.walls.Where(w => nodes.Any(w.Touches)).ToList());
+    }
+
+    // Ends that land exactly on a node reuse it; ends on another wall's centerline split that wall into a T junction.
+    public sealed class AddWall : LayoutCommand
+    {
+        public readonly Vector2 From, To;
+        public readonly float Thickness, Height;
+        public readonly string StyleId;
+        public string WallId { get; private set; }
+
+        public AddWall(Vector2 from, Vector2 to, float thickness, float height, string styleId = null)
+        {
+            From = from; To = to; Thickness = thickness; Height = height; StyleId = styleId;
+        }
+
+        internal override void Apply(Layout layout)
+        {
+            if (Vector2.Distance(From, To) < Layout.MinWallLength) throw new LayoutException($"A wall must be at least {Layout.MinWallLength} m long");
+            if (Thickness <= 0 || Height <= 0) throw new LayoutException("A wall needs a positive thickness and height");
+            var a = layout.ResolvePoint(From);
+            var b = layout.ResolvePoint(To);
+            WallId = layout.AddWall(a, b, Thickness, Height, StyleId).Id;
+            ValidateAround(layout, a, b);
+        }
+    }
+
+    // With connect, landing exactly on another node merges into it, and landing on a wall's centerline makes a T junction.
+    public sealed class MoveNode : LayoutCommand
+    {
+        public readonly string NodeId;
+        public readonly Vector2 To;
+        public readonly bool Connect;
+        public string ResultNodeId { get; private set; }
+
+        public MoveNode(string nodeId, Vector2 to, bool connect = true) { NodeId = nodeId; To = to; Connect = connect; }
+
+        internal override void Apply(Layout layout)
+        {
+            var n = layout.GetNode(NodeId);
+            n.Position = To;
+            ResultNodeId = n.Id;
+            if (Connect)
+            {
+                var other = layout.FindNode(To, Layout.Epsilon, n);
+                if (other == null)
+                {
+                    var wall = layout.FindWallInterior(To, 0, out float along, n);
+                    if (wall != null && wall.Across(To) <= Layout.Epsilon) other = layout.SplitWall(wall, along);
+                }
+                if (other != null) { layout.MergeNode(n, other); n = other; ResultNodeId = other.Id; }
+            }
+            ValidateAround(layout, n);
+        }
+    }
+
+    public sealed class MoveWall : LayoutCommand
+    {
+        public readonly string WallId;
+        public readonly Vector2 Delta;
+
+        public MoveWall(string wallId, Vector2 delta) { WallId = wallId; Delta = delta; }
+
+        internal override void Apply(Layout layout)
+        {
+            var w = layout.GetWall(WallId);
+            w.Start.Position += Delta;
+            w.End.Position += Delta;
+            ValidateAround(layout, w.Start, w.End);
+        }
+    }
+
+    public sealed class SetWall : LayoutCommand
+    {
+        public readonly string WallId;
+        public readonly float Thickness, Height;
+        public readonly string StyleId;
+
+        public SetWall(string wallId, float thickness, float height, string styleId = null)
+        {
+            WallId = wallId; Thickness = thickness; Height = height; StyleId = styleId;
+        }
+
+        internal override void Apply(Layout layout)
+        {
+            var w = layout.GetWall(WallId);
+            w.Thickness = Thickness; w.Height = Height; w.StyleId = StyleId;
+            layout.Validate(new[] { w });
+        }
+    }
+
+    // Nodes left with no walls are removed too.
+    public sealed class RemoveWall : LayoutCommand
+    {
+        public readonly string WallId;
+        public RemoveWall(string wallId) { WallId = wallId; }
+
+        internal override void Apply(Layout layout)
+        {
+            layout.walls.Remove(layout.GetWall(WallId));
+            layout.Prune();
+        }
+    }
+
+    public sealed class RemoveNode : LayoutCommand
+    {
+        public readonly string NodeId;
+        public RemoveNode(string nodeId) { NodeId = nodeId; }
+
+        internal override void Apply(Layout layout)
+        {
+            var n = layout.GetNode(NodeId);
+            layout.walls.RemoveAll(w => w.Touches(n));
+            layout.Prune();
+        }
+    }
+
+    public sealed class AddOpening : LayoutCommand
+    {
+        public readonly string WallId;
+        public readonly OpeningKind Kind;
+        public readonly OpeningShape Shape;
+        public string OpeningId { get; private set; }
+
+        public AddOpening(string wallId, OpeningKind kind, OpeningShape shape) { WallId = wallId; Kind = kind; Shape = shape; }
+
+        internal override void Apply(Layout layout)
+        {
+            var w = layout.GetWall(WallId);
+            if (!LayoutGeometry.Fits(w, Kind, Shape)) throw new LayoutException($"The {Kind.ToString().ToLowerInvariant()} doesn't fit in wall \"{w.Id}\"");
+            var o = new Opening(layout.NewId(Kind == OpeningKind.Door ? "door" : "window"), Kind, Shape);
+            w.openings.Add(o);
+            OpeningId = o.Id;
+        }
+    }
+
+    public sealed class SetOpening : LayoutCommand
+    {
+        public readonly string OpeningId;
+        public readonly OpeningShape Shape;
+        public SetOpening(string openingId, OpeningShape shape) { OpeningId = openingId; Shape = shape; }
+
+        internal override void Apply(Layout layout)
+        {
+            var o = layout.GetOpening(OpeningId, out var w);
+            if (!LayoutGeometry.Fits(w, o.Kind, Shape, o.Id)) throw new LayoutException($"Opening \"{o.Id}\" doesn't fit there");
+            o.Shape = Shape;
+        }
+    }
+
+    public sealed class RemoveOpening : LayoutCommand
+    {
+        public readonly string OpeningId;
+        public RemoveOpening(string openingId) { OpeningId = openingId; }
+
+        internal override void Apply(Layout layout)
+        {
+            var o = layout.GetOpening(OpeningId, out var w);
+            w.openings.Remove(o);
+        }
+    }
+
+    public sealed class PlaceObject : LayoutCommand
+    {
+        public readonly string PlaceableId;
+        public readonly Vector2 Position;
+        public readonly float Rotation, Scale;
+        public string ObjectId { get; private set; }
+
+        public PlaceObject(string placeableId, Vector2 position, float rotation = 0, float scale = 1)
+        {
+            PlaceableId = placeableId; Position = position; Rotation = rotation; Scale = scale;
+        }
+
+        internal override void Apply(Layout layout)
+        {
+            if (string.IsNullOrWhiteSpace(PlaceableId)) throw new LayoutException("A placed object needs a placeable id");
+            if (Scale <= 0) throw new LayoutException("Scale must be positive");
+            var o = new PlacedObject(layout.NewId("object"), PlaceableId, Position, Rotation, Scale);
+            layout.objects.Add(o);
+            ObjectId = o.Id;
+        }
+    }
+
+    public sealed class SetObjectTransform : LayoutCommand
+    {
+        public readonly string ObjectId;
+        public readonly Vector2 Position;
+        public readonly float Rotation, Scale;
+
+        public SetObjectTransform(string objectId, Vector2 position, float rotation, float scale)
+        {
+            ObjectId = objectId; Position = position; Rotation = rotation; Scale = scale;
+        }
+
+        internal override void Apply(Layout layout)
+        {
+            if (Scale <= 0) throw new LayoutException("Scale must be positive");
+            var o = layout.GetObject(ObjectId);
+            o.Position = Position; o.Rotation = Rotation; o.Scale = Scale;
+        }
+    }
+
+    public sealed class RemoveObject : LayoutCommand
+    {
+        public readonly string ObjectId;
+        public RemoveObject(string objectId) { ObjectId = objectId; }
+        internal override void Apply(Layout layout) => layout.objects.Remove(layout.GetObject(ObjectId));
+    }
+
+    // Owns the current layout. Undo rebuilds it by replaying the remaining commands from the starting layout.
+    public sealed class LayoutHistory
+    {
+        readonly Layout start;
+        readonly List<LayoutCommand> commands = new();
+        int applied;
+
+        public Layout Layout { get; private set; }
+        public event System.Action Changed;
+
+        public LayoutHistory(Layout start = null)
+        {
+            this.start = (start ?? new Layout()).Clone();
+            Layout = this.start.Clone();
+        }
+
+        public bool CanUndo => applied > 0;
+        public bool CanRedo => applied < commands.Count;
+        public IEnumerable<LayoutCommand> Applied => commands.Take(applied);
+
+        // A command that breaks a rule throws LayoutException and leaves the layout as it was.
+        public T Execute<T>(T command) where T : LayoutCommand
+        {
+            var before = Layout.Clone();
+            try { command.Apply(Layout); }
+            catch { Layout = before; throw; }
+            commands.RemoveRange(applied, commands.Count - applied);
+            commands.Add(command);
+            applied++;
+            Changed?.Invoke();
+            return command;
+        }
+
+        public void Undo()
+        {
+            if (!CanUndo) return;
+            applied--;
+            var l = start.Clone();
+            for (int i = 0; i < applied; i++) commands[i].Apply(l);
+            Layout = l;
+            Changed?.Invoke();
+        }
+
+        public void Redo()
+        {
+            if (!CanRedo) return;
+            commands[applied++].Apply(Layout);
+            Changed?.Invoke();
+        }
+    }
+}
