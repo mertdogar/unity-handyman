@@ -14,6 +14,7 @@
 - `Placement` rule for against-wall placeables.
 - Placed objects have an elevation above the floor and a per-axis scale (`Vector3`). Layout JSON is now version 2; version 1 files still load.
 - Build mode: PgUp/PgDn raise and lower the selected object.
+- Game data: walls, openings and placed objects carry string key/value data, changed with the `SetData` command and saved in layout JSON version 3 (versions 1 and 2 still load).
 - `LayoutCommandJson`: versioned JSON for single commands and command lists, and `LayoutHistory.Executed` for each new edit, for multiplayer sync, server checks and replay logs.
 - Game rules: `LayoutHistory.Rules` can refuse an edit or preview with a reason; undo and redo are never refused.
 - `LayoutView` syncs by id: edits rebuild only changed walls (and walls whose junctions moved) and move placed objects in place, keeping their GameObjects. New `Spawned` and `Despawning` events and `GetInstance(id)`.

@@ -24,6 +24,9 @@ namespace Handyman.Tests
             h.Execute(new RemoveOpening(door));
             var sofa = h.Execute(new PlaceObject("sofa", new Vector2(2, 2), 90, new Vector3(1.2f, 1, 0.8f), 0.3f)).ObjectId;
             h.Execute(new SetObjectTransform(sofa, new Vector2(3, 2), 45, Vector3.one * 1.1f, 0.5f));
+            h.Execute(new SetData(sofa, "owner", "ada"));
+            h.Execute(new SetData(w1, "paint", "sage"));
+            h.Execute(new SetData(w1, "paint", null));
             h.Execute(new RemoveObject(h.Execute(new PlaceObject("lamp", Vector2.one)).ObjectId));
             h.Execute(new RemoveWall(h.Execute(new AddWall(new Vector2(10, 0), new Vector2(12, 0), 0.2f, 2.7f)).WallId));
             var lone = h.Execute(new AddWall(new Vector2(20, 0), new Vector2(22, 0), 0.2f, 2.7f)).WallId;

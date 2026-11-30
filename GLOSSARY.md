@@ -57,6 +57,10 @@ _Avoid_: Height (a wall's or opening's size), y, altitude
 A placeable whose back sits flush against the nearest wall face when placed.
 _Avoid_: Wall-mounted
 
+**Game data**:
+Values a game stores on a wall, opening or placed object, such as an owner, a price or a paint colour. Saved with the layout; Handyman itself never reads them.
+_Avoid_: Metadata, tags, properties, attributes
+
 ## Rules
 
 **Layout rule**:

@@ -31,6 +31,9 @@ namespace Handyman
         public OpeningKind Kind { get; }
         public OpeningShape Shape { get; internal set; }
         public float Bottom => Kind == OpeningKind.Door ? 0 : Shape.Sill;
+        // The game's own values, set with SetData and saved with the layout.
+        public IReadOnlyDictionary<string, string> Data => data;
+        internal readonly Dictionary<string, string> data = new();
         internal Opening(string id, OpeningKind kind, OpeningShape shape) { Id = id; Kind = kind; Shape = shape; }
     }
 
@@ -44,6 +47,9 @@ namespace Handyman
         public string StyleId { get; internal set; }
         public IReadOnlyList<Opening> Openings => openings;
         internal readonly List<Opening> openings = new();
+        // The game's own values, set with SetData and saved with the layout.
+        public IReadOnlyDictionary<string, string> Data => data;
+        internal readonly Dictionary<string, string> data = new();
 
         internal Wall(string id, Node start, Node end, float thickness, float height, string styleId)
         {
@@ -69,6 +75,9 @@ namespace Handyman
         public float Rotation { get; internal set; }
         // Multiplies the prefab's own scale, per axis.
         public Vector3 Scale { get; internal set; }
+        // The game's own values, set with SetData and saved with the layout.
+        public IReadOnlyDictionary<string, string> Data => data;
+        internal readonly Dictionary<string, string> data = new();
         internal PlacedObject(string id, string placeableId, Vector2 position, float elevation, float rotation, Vector3 scale)
         {
             Id = id; PlaceableId = placeableId; Position = position; Elevation = elevation; Rotation = rotation; Scale = scale;
@@ -137,11 +146,38 @@ namespace Handyman
             foreach (var w in walls)
             {
                 var cw = new Wall(w.Id, map[w.Start], map[w.End], w.Thickness, w.Height, w.StyleId);
-                cw.openings.AddRange(w.openings.Select(o => new Opening(o.Id, o.Kind, o.Shape)));
+                CopyData(w.data, cw.data);
+                foreach (var o in w.openings)
+                {
+                    var co = new Opening(o.Id, o.Kind, o.Shape);
+                    CopyData(o.data, co.data);
+                    cw.openings.Add(co);
+                }
                 c.walls.Add(cw);
             }
-            c.objects.AddRange(objects.Select(o => new PlacedObject(o.Id, o.PlaceableId, o.Position, o.Elevation, o.Rotation, o.Scale)));
+            foreach (var o in objects)
+            {
+                var co = new PlacedObject(o.Id, o.PlaceableId, o.Position, o.Elevation, o.Rotation, o.Scale);
+                CopyData(o.data, co.data);
+                c.objects.Add(co);
+            }
             return c;
+        }
+
+        internal static void CopyData(Dictionary<string, string> from, Dictionary<string, string> to)
+        {
+            foreach (var (k, v) in from) to[k] = v;
+        }
+
+        // The data of a wall, opening or placed object.
+        internal Dictionary<string, string> DataOf(string id)
+        {
+            foreach (var w in walls)
+            {
+                if (w.Id == id) return w.data;
+                foreach (var o in w.openings) if (o.Id == id) return o.data;
+            }
+            return objects.FirstOrDefault(o => o.Id == id)?.data ?? throw new LayoutException($"No wall, opening or placed object \"{id}\"");
         }
 
         // ---------- mutations used by commands ----------
@@ -167,6 +203,7 @@ namespace Handyman
                     throw new LayoutException($"Splitting wall \"{w.Id}\" would cut through opening \"{o.Id}\"");
             var n = AddNode(w.PointAt(along));
             var second = new Wall(NewId("wall"), n, w.End, w.Thickness, w.Height, w.StyleId);
+            CopyData(w.data, second.data);
             foreach (var o in w.openings.Where(o => o.Shape.Offset >= along - Epsilon).ToList())
             {
                 var s = o.Shape;

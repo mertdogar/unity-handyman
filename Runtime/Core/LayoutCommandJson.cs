@@ -20,7 +20,7 @@ namespace Handyman
         {
             public int version;
             public string type;
-            public string wall, node, opening, @object, placeable, style, kind;
+            public string wall, node, opening, @object, placeable, style, kind, element, key, value;
             public Vector2 from, to, delta, position;
             public float thickness, height, rotation, elevation;
             public Vector3 scale;
@@ -75,6 +75,7 @@ namespace Handyman
             PlaceObject c => new Dto { type = "placeObject", placeable = c.PlaceableId, position = c.Position, rotation = c.Rotation, scale = c.Scale, elevation = c.Elevation },
             SetObjectTransform c => new Dto { type = "setObjectTransform", @object = c.ObjectId, position = c.Position, rotation = c.Rotation, scale = c.Scale, elevation = c.Elevation },
             RemoveObject c => new Dto { type = "removeObject", @object = c.ObjectId },
+            SetData c => new Dto { type = "setData", element = c.ElementId, key = c.Key, value = c.Value ?? "" },
             _ => throw new LayoutException($"{command.GetType().Name} can't be saved as JSON"),
         };
 
@@ -92,6 +93,7 @@ namespace Handyman
             "placeObject" => new PlaceObject(d.placeable, d.position, d.rotation, d.scale, d.elevation),
             "setObjectTransform" => new SetObjectTransform(d.@object, d.position, d.rotation, d.scale, d.elevation),
             "removeObject" => new RemoveObject(d.@object),
+            "setData" => new SetData(d.element, d.key, NullIfEmpty(d.value)),
             _ => throw new LayoutException($"Unknown command type \"{d.type}\""),
         };
 

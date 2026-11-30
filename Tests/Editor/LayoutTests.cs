@@ -21,8 +21,11 @@ namespace Handyman.Tests
             h.Execute(new AddOpening(wall, OpeningKind.Window, new OpeningShape { Offset = offset, Width = width, Height = height, Sill = sill })).OpeningId;
 
         internal static string Describe(Layout l) =>
-            string.Join("|", l.Walls.Select(w => $"{w.Id}:{w.Start.Id}({w.Start.Position.x:0.##},{w.Start.Position.y:0.##})->{w.End.Id}({w.End.Position.x:0.##},{w.End.Position.y:0.##}) t{w.Thickness:0.###} h{w.Height:0.###} s{w.StyleId}[{string.Join(",", w.Openings.Select(o => $"{o.Id}:{o.Kind}@{o.Shape.Offset:0.##}w{o.Shape.Width:0.##}h{o.Shape.Height:0.##}s{o.Shape.Sill:0.##}{(o.Shape.HingeAtEnd ? "E" : "")}{(o.Shape.SwingFlipped ? "F" : "")}"))}]"))
-            + "#" + string.Join("|", l.Objects.Select(o => $"{o.Id}:{o.PlaceableId}({o.Position.x:0.##},{o.Position.y:0.##})e{o.Elevation:0.##}r{o.Rotation:0}s{o.Scale.x:0.##},{o.Scale.y:0.##},{o.Scale.z:0.##}"));
+            string.Join("|", l.Walls.Select(w => $"{w.Id}:{w.Start.Id}({w.Start.Position.x:0.##},{w.Start.Position.y:0.##})->{w.End.Id}({w.End.Position.x:0.##},{w.End.Position.y:0.##}) t{w.Thickness:0.###} h{w.Height:0.###} s{w.StyleId}{D(w.Data)}[{string.Join(",", w.Openings.Select(o => $"{o.Id}:{o.Kind}@{o.Shape.Offset:0.##}w{o.Shape.Width:0.##}h{o.Shape.Height:0.##}s{o.Shape.Sill:0.##}{(o.Shape.HingeAtEnd ? "E" : "")}{(o.Shape.SwingFlipped ? "F" : "")}{D(o.Data)}"))}]"))
+            + "#" + string.Join("|", l.Objects.Select(o => $"{o.Id}:{o.PlaceableId}({o.Position.x:0.##},{o.Position.y:0.##})e{o.Elevation:0.##}r{o.Rotation:0}s{o.Scale.x:0.##},{o.Scale.y:0.##},{o.Scale.z:0.##}{D(o.Data)}"));
+
+        static string D(System.Collections.Generic.IReadOnlyDictionary<string, string> d) =>
+            d.Count == 0 ? "" : "{" + string.Join(";", d.OrderBy(p => p.Key, System.StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}")) + "}";
 
         // ---------- walls and junctions ----------
 
@@ -372,6 +375,43 @@ namespace Handyman.Tests
             h.Preview(new MoveNode(node, new Vector2(5.5f, 0), connect: false));
             Assert.Throws<LayoutException>(() => h.Preview(new MoveNode(node, new Vector2(4.2f, 0), connect: false)));
             Assert.AreEqual(5.5f, L.GetWall(w).Length, 1e-4);
+        }
+
+        // ---------- element data ----------
+
+        [Test]
+        public void GamesCanStoreDataOnWallsOpeningsAndObjects()
+        {
+            var w = Wall(0, 0, 4, 0);
+            var d = Door(w, 1);
+            var o = h.Execute(new PlaceObject("sofa", Vector2.one)).ObjectId;
+            h.Execute(new SetData(w, "paint", "sage"));
+            h.Execute(new SetData(d, "locked", "true"));
+            h.Execute(new SetData(o, "price", "120"));
+            Assert.AreEqual("sage", L.GetWall(w).Data["paint"]);
+            Assert.AreEqual("true", L.GetOpening(d, out _).Data["locked"]);
+            Assert.AreEqual("120", L.GetObject(o).Data["price"]);
+            h.Execute(new SetData(o, "price", null));
+            Assert.IsFalse(L.GetObject(o).Data.ContainsKey("price"), "null removes the key");
+            h.Undo();
+            Assert.AreEqual("120", L.GetObject(o).Data["price"]);
+        }
+
+        [Test]
+        public void DataNeedsAnElementAndAKey()
+        {
+            var w = Wall(0, 0, 4, 0);
+            StringAssert.Contains("wall-404", Assert.Throws<LayoutException>(() => h.Execute(new SetData("wall-404", "paint", "red"))).Message);
+            Assert.Throws<LayoutException>(() => h.Execute(new SetData(w, " ", "red")));
+        }
+
+        [Test]
+        public void SplittingAWallKeepsItsDataOnBothHalves()
+        {
+            var w = Wall(0, 0, 6, 0);
+            h.Execute(new SetData(w, "paint", "sage"));
+            Wall(3, 0, 3, 4);
+            Assert.AreEqual(2, L.Walls.Count(x => x.Data.TryGetValue("paint", out var v) && v == "sage"));
         }
 
         // ---------- game rules ----------

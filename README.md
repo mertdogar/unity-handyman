@@ -81,12 +81,25 @@ string json = view.Save();      // or LayoutJson.ToJson(history.Layout)
 view.Load(json);                // replaces the layout and starts a fresh undo history
 ```
 
-Where the JSON is stored (a file, PlayerPrefs, a server) is up to your game. Files carry `"version": 2`; version 1 files still load (placed objects get elevation 0 and their single scale on all three axes). Loading checks every reference and rule and throws `LayoutException` rather than repairing a broken file, and newly created ids never collide with loaded ones. Positions are metres on the floor plane: `x`, and `y` for the scene's Z axis. A placed object also has an `elevation` above that floor, a yaw `rotation` in degrees, and a per-axis `scale` multiplying the prefab's own scale:
+Where the JSON is stored (a file, PlayerPrefs, a server) is up to your game. Files carry `"version": 3`; version 2 files load without game data, and version 1 files also give placed objects elevation 0 and their single scale on all three axes. Loading checks every reference and rule and throws `LayoutException` rather than repairing a broken file, and newly created ids never collide with loaded ones. Positions are metres on the floor plane: `x`, and `y` for the scene's Z axis. A placed object also has an `elevation` above that floor, a yaw `rotation` in degrees, and a per-axis `scale` multiplying the prefab's own scale:
 
 ```json
 { "id": "object-12", "placeable": "monitor", "x": 4.0, "y": 3.5, "elevation": 0.92, "rotation": 90.0,
-  "scale": { "x": 1.0, "y": 1.0, "z": 1.0 } }
+  "scale": { "x": 1.0, "y": 1.0, "z": 1.0 }, "data": [{ "key": "owner", "value": "ada" }] }
 ```
+
+### Game data
+
+Walls, openings and placed objects carry the game's own string values, such as an owner, a price or a paint colour. They're saved with the layout and change through a command, so they undo, replay and pass game rules like any other edit. Handyman never reads them:
+
+```csharp
+history.Execute(new SetData(objectId, "owner", playerId));
+history.Execute(new SetData(wallId, "paint", "sage"));
+history.Execute(new SetData(objectId, "owner", null));     // null or "" removes the key
+string owner = history.Layout.GetObject(objectId).Data["owner"];
+```
+
+Splitting a wall copies its data to both halves. Changing data doesn't rebuild anything; read it in `Rebuilt` or `Spawned` to show it.
 
 ## Sending and replaying edits
 

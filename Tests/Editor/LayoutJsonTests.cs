@@ -34,7 +34,7 @@ namespace Handyman.Tests
         [Test]
         public void SavedFileIsVersioned()
         {
-            StringAssert.Contains("\"version\": 2", LayoutJson.ToJson(new Layout()));
+            StringAssert.Contains("\"version\": 3", LayoutJson.ToJson(new Layout()));
         }
 
         [Test]
@@ -68,8 +68,8 @@ namespace Handyman.Tests
         [Test]
         public void OtherVersionsAreRefused()
         {
-            var e = Assert.Throws<LayoutException>(() => LayoutJson.FromJson("{\"version\": 3}"));
-            StringAssert.Contains("version 3", e.Message);
+            var e = Assert.Throws<LayoutException>(() => LayoutJson.FromJson("{\"version\": 4}"));
+            StringAssert.Contains("version 4", e.Message);
         }
 
         [Test]
@@ -97,7 +97,7 @@ namespace Handyman.Tests
             Assert.AreEqual(0f, o.Elevation);
             Assert.AreEqual(90f, o.Rotation);
             Assert.AreEqual(1, layout.Walls.Single().Openings.Count);
-            StringAssert.Contains("\"version\": 2", LayoutJson.ToJson(layout));
+            StringAssert.Contains("\"version\": 3", LayoutJson.ToJson(layout));
         }
 
         [Test]
@@ -108,6 +108,41 @@ namespace Handyman.Tests
                 "'objects':[{'id':'object-1','placeable':'rug','x':0,'y':0,'elevation':0,'rotation':0,'scale':{'x':2,'y':0,'z':2}}]}");
             var e = Assert.Throws<LayoutException>(() => LayoutJson.FromJson(json));
             StringAssert.Contains("object-1", e.Message);
+        }
+
+        [Test]
+        public void ElementDataIsSaved()
+        {
+            var h = Furnished();
+            var wall = h.Layout.Walls[0].Id;
+            var door = h.Layout.Walls[0].Openings[0].Id;
+            var sofa = h.Layout.Objects[0].Id;
+            h.Execute(new SetData(wall, "paint", "sage"));
+            h.Execute(new SetData(door, "locked", "true"));
+            h.Execute(new SetData(sofa, "owner", "player \"one\""));
+            var loaded = LayoutJson.FromJson(LayoutJson.ToJson(h.Layout));
+            Assert.AreEqual("sage", loaded.GetWall(wall).Data["paint"]);
+            Assert.AreEqual("true", loaded.GetOpening(door, out _).Data["locked"]);
+            Assert.AreEqual("player \"one\"", loaded.GetObject(sofa).Data["owner"]);
+        }
+
+        [Test]
+        public void Version2FilesLoadWithoutData()
+        {
+            var json = Json(
+                "{'version':2,'nextId':1,'nodes':[],'walls':[],",
+                "'objects':[{'id':'object-1','placeable':'rug','x':0,'y':0,'elevation':0,'rotation':0,'scale':{'x':1,'y':1,'z':1}}]}");
+            Assert.AreEqual(0, LayoutJson.FromJson(json).Objects.Single().Data.Count);
+        }
+
+        [Test]
+        public void DuplicateDataKeysAreRefused()
+        {
+            var json = Json(
+                "{'version':3,'nextId':1,'nodes':[],'walls':[],",
+                "'objects':[{'id':'object-1','placeable':'rug','x':0,'y':0,'elevation':0,'rotation':0,'scale':{'x':1,'y':1,'z':1},",
+                "'data':[{'key':'owner','value':'a'},{'key':'owner','value':'b'}]}]}");
+            StringAssert.Contains("owner", Assert.Throws<LayoutException>(() => LayoutJson.FromJson(json)).Message);
         }
 
         [Test]

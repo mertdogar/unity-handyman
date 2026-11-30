@@ -225,6 +225,21 @@ namespace Handyman
     }
 
     // Owns the current layout. Undo rebuilds it by replaying the remaining commands from the starting layout.
+    // Sets one of the game's own values on a wall, opening or placed object. A null or empty value removes the key.
+    public sealed class SetData : LayoutCommand
+    {
+        public readonly string ElementId, Key, Value;
+        public SetData(string elementId, string key, string value) { ElementId = elementId; Key = key; Value = value; }
+
+        internal override void Apply(Layout layout)
+        {
+            if (string.IsNullOrWhiteSpace(Key)) throw new LayoutException("Data needs a key");
+            var data = layout.DataOf(ElementId);
+            if (string.IsNullOrEmpty(Value)) data.Remove(Key);
+            else data[Key] = Value;
+        }
+    }
+
     // A game's own rule: return null to allow an edit, or the reason to refuse it. `before` and `after` are the
     // layout without and with the edit; don't modify them.
     public delegate string LayoutRule(LayoutCommand command, Layout before, Layout after);
