@@ -2,7 +2,6 @@
 
 Draw connected walls, cut windows and doors, and place furniture, plants and other objects at runtime in Unity.
 
-> Work in progress: everything but the "Furnished house" sample exists.
 
 ## Install
 
@@ -13,6 +12,10 @@ https://github.com/mertdogar/unity-handyman.git
 ```
 
 Requires Unity 6000.0 or later and the Input System package (installed as a dependency).
+
+## Try the sample
+
+Package Manager → Handyman → **Samples** → **Furnished House** → Import, then open `Furnished House.unity` and press Play. It's a three-room house with 26 furniture and plant placeables, a walking character, and save/load (F5/F9). It needs the Universal Render Pipeline.
 
 ## Layers
 
@@ -94,7 +97,7 @@ Dragging and hovering show a live preview (`LayoutHistory.Preview`) and record o
 2. ~~Building: walls in a scene from a layout~~ ✓
 3. ~~Save and load (versioned JSON)~~ ✓
 4. ~~Build mode: tools, input, panel, build camera~~ ✓
-5. "Furnished house" sample
+5. ~~"Furnished House" sample~~ ✓
 
 ## Vocabulary
 

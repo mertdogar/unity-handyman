@@ -1,0 +1,14 @@
+{
+    "name": "Handyman.Samples.FurnishedHouse",
+    "rootNamespace": "Handyman.Samples",
+    "references": ["Handyman.Core", "Handyman.Building", "Handyman.BuildMode", "Unity.InputSystem"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

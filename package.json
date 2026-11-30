@@ -22,5 +22,12 @@
   ],
   "dependencies": {
     "com.unity.inputsystem": "1.11.2"
-  }
+  },
+  "samples": [
+    {
+      "displayName": "Furnished House",
+      "description": "A three-room house with 26 furniture and plant placeables, a URP wall style, a walking character, and save/load. Requires URP.",
+      "path": "Samples~/FurnishedHouse"
+    }
+  ]
 }

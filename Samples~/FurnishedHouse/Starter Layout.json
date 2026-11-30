@@ -1,0 +1,429 @@
+{
+    "version": 1,
+    "nextId": 51,
+    "nodes": [
+        {
+            "id": "node-1",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "id": "node-2",
+            "x": 10.0,
+            "y": 0.0
+        },
+        {
+            "id": "node-4",
+            "x": 10.0,
+            "y": 7.0
+        },
+        {
+            "id": "node-6",
+            "x": 0.0,
+            "y": 7.0
+        },
+        {
+            "id": "node-9",
+            "x": 6.0,
+            "y": 0.0
+        },
+        {
+            "id": "node-11",
+            "x": 6.0,
+            "y": 7.0
+        },
+        {
+            "id": "node-14",
+            "x": 6.0,
+            "y": 3.5
+        },
+        {
+            "id": "node-16",
+            "x": 10.0,
+            "y": 3.5
+        }
+    ],
+    "walls": [
+        {
+            "id": "wall-3",
+            "start": "node-1",
+            "end": "node-9",
+            "style": "plaster",
+            "thickness": 0.20000000298023224,
+            "height": 2.700000047683716,
+            "openings": [
+                {
+                    "id": "door-19",
+                    "kind": "door",
+                    "offset": 2.450000047683716,
+                    "width": 1.100000023841858,
+                    "height": 2.0999999046325684,
+                    "sill": 0.0,
+                    "hingeAtEnd": false,
+                    "swingFlipped": false
+                },
+                {
+                    "id": "window-27",
+                    "kind": "window",
+                    "offset": 0.5000000596046448,
+                    "width": 1.399999976158142,
+                    "height": 1.2000000476837158,
+                    "sill": 0.8999999761581421,
+                    "hingeAtEnd": false,
+                    "swingFlipped": false
+                }
+            ]
+        },
+        {
+            "id": "wall-5",
+            "start": "node-2",
+            "end": "node-16",
+            "style": "plaster",
+            "thickness": 0.20000000298023224,
+            "height": 2.700000047683716,
+            "openings": [
+                {
+                    "id": "window-25",
+                    "kind": "window",
+                    "offset": 1.0499999523162842,
+                    "width": 1.399999976158142,
+                    "height": 1.2000000476837158,
+                    "sill": 0.8999999761581421,
+                    "hingeAtEnd": false,
+                    "swingFlipped": false
+                }
+            ]
+        },
+        {
+            "id": "wall-7",
+            "start": "node-4",
+            "end": "node-11",
+            "style": "plaster",
+            "thickness": 0.20000000298023224,
+            "height": 2.700000047683716,
+            "openings": []
+        },
+        {
+            "id": "wall-8",
+            "start": "node-6",
+            "end": "node-1",
+            "style": "plaster",
+            "thickness": 0.20000000298023224,
+            "height": 2.700000047683716,
+            "openings": [
+                {
+                    "id": "window-24",
+                    "kind": "window",
+                    "offset": 2.1000001430511475,
+                    "width": 1.399999976158142,
+                    "height": 1.2000000476837158,
+                    "sill": 1.149999976158142,
+                    "hingeAtEnd": false,
+                    "swingFlipped": false
+                }
+            ]
+        },
+        {
+            "id": "wall-10",
+            "start": "node-9",
+            "end": "node-2",
+            "style": "plaster",
+            "thickness": 0.20000000298023224,
+            "height": 2.700000047683716,
+            "openings": []
+        },
+        {
+            "id": "wall-12",
+            "start": "node-11",
+            "end": "node-6",
+            "style": "plaster",
+            "thickness": 0.20000000298023224,
+            "height": 2.700000047683716,
+            "openings": [
+                {
+                    "id": "window-22",
+                    "kind": "window",
+                    "offset": 0.8999999165534973,
+                    "width": 1.399999976158142,
+                    "height": 1.2000000476837158,
+                    "sill": 0.8999999761581421,
+                    "hingeAtEnd": false,
+                    "swingFlipped": false
+                },
+                {
+                    "id": "window-23",
+                    "kind": "window",
+                    "offset": 3.700000047683716,
+                    "width": 1.399999976158142,
+                    "height": 1.2000000476837158,
+                    "sill": 0.8999999761581421,
+                    "hingeAtEnd": false,
+                    "swingFlipped": false
+                }
+            ]
+        },
+        {
+            "id": "wall-13",
+            "start": "node-9",
+            "end": "node-14",
+            "style": "plaster",
+            "thickness": 0.20000000298023224,
+            "height": 2.700000047683716,
+            "openings": [
+                {
+                    "id": "door-20",
+                    "kind": "door",
+                    "offset": 1.9250000715255737,
+                    "width": 0.949999988079071,
+                    "height": 2.0999999046325684,
+                    "sill": 0.0,
+                    "hingeAtEnd": false,
+                    "swingFlipped": false
+                }
+            ]
+        },
+        {
+            "id": "wall-15",
+            "start": "node-14",
+            "end": "node-11",
+            "style": "plaster",
+            "thickness": 0.20000000298023224,
+            "height": 2.700000047683716,
+            "openings": [
+                {
+                    "id": "door-21",
+                    "kind": "door",
+                    "offset": 0.6249998807907104,
+                    "width": 0.949999988079071,
+                    "height": 2.0999999046325684,
+                    "sill": 0.0,
+                    "hingeAtEnd": false,
+                    "swingFlipped": false
+                }
+            ]
+        },
+        {
+            "id": "wall-17",
+            "start": "node-16",
+            "end": "node-4",
+            "style": "plaster",
+            "thickness": 0.20000000298023224,
+            "height": 2.700000047683716,
+            "openings": [
+                {
+                    "id": "window-26",
+                    "kind": "window",
+                    "offset": 1.2000000476837158,
+                    "width": 1.399999976158142,
+                    "height": 1.2000000476837158,
+                    "sill": 0.8999999761581421,
+                    "hingeAtEnd": false,
+                    "swingFlipped": false
+                }
+            ]
+        },
+        {
+            "id": "wall-18",
+            "start": "node-14",
+            "end": "node-16",
+            "style": "plaster",
+            "thickness": 0.20000000298023224,
+            "height": 2.700000047683716,
+            "openings": []
+        }
+    ],
+    "objects": [
+        {
+            "id": "object-28",
+            "placeable": "sofa",
+            "x": 0.5350000262260437,
+            "y": 4.199999809265137,
+            "rotation": 90.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-29",
+            "placeable": "rug",
+            "x": 2.200000047683716,
+            "y": 4.200000286102295,
+            "rotation": 90.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-30",
+            "placeable": "coffee-table",
+            "x": 2.1000001430511475,
+            "y": 4.200000286102295,
+            "rotation": -90.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-31",
+            "placeable": "tv-cabinet",
+            "x": 5.639999866485596,
+            "y": 4.199999809265137,
+            "rotation": -90.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-32",
+            "placeable": "side-table",
+            "x": 0.5,
+            "y": 5.800000190734863,
+            "rotation": 0.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-33",
+            "placeable": "floor-lamp",
+            "x": 0.5,
+            "y": 2.6000001430511475,
+            "rotation": 0.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-34",
+            "placeable": "standing-clock",
+            "x": 3.0,
+            "y": 6.690000057220459,
+            "rotation": -180.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-35",
+            "placeable": "monstera",
+            "x": 5.400000095367432,
+            "y": 6.5,
+            "rotation": 0.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-36",
+            "placeable": "armchair",
+            "x": 4.300000190734863,
+            "y": 1.3000000715255737,
+            "rotation": -40.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-37",
+            "placeable": "stove",
+            "x": 7.400000095367432,
+            "y": 3.0899999141693115,
+            "rotation": 180.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-38",
+            "placeable": "vending-machine",
+            "x": 9.100000381469727,
+            "y": 2.9649999141693115,
+            "rotation": 180.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-39",
+            "placeable": "cafe-table",
+            "x": 8.0,
+            "y": 1.5,
+            "rotation": 0.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-40",
+            "placeable": "guest-chair",
+            "x": 7.300000190734863,
+            "y": 1.5,
+            "rotation": 90.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-41",
+            "placeable": "guest-chair",
+            "x": 8.699999809265137,
+            "y": 1.5,
+            "rotation": -90.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-42",
+            "placeable": "desk",
+            "x": 8.0,
+            "y": 6.489999771118164,
+            "rotation": -180.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-43",
+            "placeable": "office-chair",
+            "x": 8.0,
+            "y": 5.900000095367432,
+            "rotation": 0.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-44",
+            "placeable": "file-cabinet",
+            "x": 9.59000015258789,
+            "y": 4.099999904632568,
+            "rotation": -90.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-45",
+            "placeable": "bookshelf",
+            "x": 6.309999942779541,
+            "y": 5.900000095367432,
+            "rotation": 90.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-46",
+            "placeable": "potted-tree",
+            "x": 9.40000057220459,
+            "y": 6.400000095367432,
+            "rotation": 0.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-47",
+            "placeable": "conifer",
+            "x": -2.5,
+            "y": 2.5,
+            "rotation": 0.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-48",
+            "placeable": "tree",
+            "x": 12.5,
+            "y": 5.0,
+            "rotation": 0.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-49",
+            "placeable": "conifer",
+            "x": 12.0,
+            "y": 1.0,
+            "rotation": 0.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-50",
+            "placeable": "heartleaf",
+            "x": 4.400000095367432,
+            "y": -0.6000000238418579,
+            "rotation": 0.0,
+            "scale": 1.0
+        },
+        {
+            "id": "object-51",
+            "placeable": "heartleaf",
+            "x": 1.8000000715255737,
+            "y": -0.6000000238418579,
+            "rotation": 0.0,
+            "scale": 1.0
+        }
+    ]
+}

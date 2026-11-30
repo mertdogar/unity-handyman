@@ -12,3 +12,4 @@
 - Edit previews: `LayoutHistory.Preview` / `CancelPreview`, so drags record one undo step.
 - Build mode (`Handyman.BuildMode`): `BuildModeController` with Select, Wall, Window, Door and Object tools, `BuildInput` default actions, `BuildModePanel` (UI Toolkit) and `BuildCamera`.
 - `Placement` rule for against-wall placeables.
+- "Furnished House" sample: 26 furniture and plant placeables with thumbnails, a URP wall style, a starter layout, a walking character and save/load.

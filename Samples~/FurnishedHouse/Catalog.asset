@@ -1,0 +1,197 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0261b5f0d9a0b4bc89ef0942f32e1d81, type: 3}
+  m_Name: Catalog
+  m_EditorClassIdentifier: Handyman.Building::Handyman.Catalog
+  placeables:
+  - id: sofa
+    displayName: Sofa
+    category: Seating
+    prefab: {fileID: 4315678707329545749, guid: f1ab1dff434f44b4896e6f3f668089af, type: 3}
+    size: {x: 2.09, y: 1.05, z: 0.85}
+    againstWall: 1
+    thumbnail: {fileID: 2800000, guid: 894915615248d4e40805da918379a9fa, type: 3}
+  - id: chaise
+    displayName: Chaise
+    category: Seating
+    prefab: {fileID: 6189337909929299878, guid: 2e9d3331444e94288b350aaf182a6836, type: 3}
+    size: {x: 2, y: 1.05, z: 0.85}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: bea81a27e7f954cd6a67d48f020f0150, type: 3}
+  - id: armchair
+    displayName: Armchair
+    category: Seating
+    prefab: {fileID: 6718822768405196859, guid: 200876df4f2644dcc8f862b5e3b6079d, type: 3}
+    size: {x: 0.55, y: 0.9, z: 0.55}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: 1c842d7ff75c5433a844a188c56aa000, type: 3}
+  - id: guest-chair
+    displayName: Guest chair
+    category: Seating
+    prefab: {fileID: 3992339902029489825, guid: 5472916e4025b4fc48b8d075e8f6e153, type: 3}
+    size: {x: 0.55, y: 0.9, z: 0.55}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: 232a173e5076c4986b014ae457b6951a, type: 3}
+  - id: office-chair
+    displayName: Office chair
+    category: Seating
+    prefab: {fileID: 9008799565384447154, guid: 47b00fe5291b34517b5cd35c0e9b4535, type: 3}
+    size: {x: 0.62, y: 1.05, z: 0.65}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: 91da4ff2783c94304814c79a6903b6ab, type: 3}
+  - id: stool
+    displayName: Stool
+    category: Seating
+    prefab: {fileID: 2908366887841623591, guid: 3329d8b71116f49bcb43a9b1d2deb391, type: 3}
+    size: {x: 0.4, y: 0.45, z: 0.4}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: 3ed095c996fe74eff99a3ad26caa9393, type: 3}
+  - id: desk
+    displayName: Desk
+    category: Tables
+    prefab: {fileID: 1564474202891672271, guid: ce54b096d6997480181e0ec05751e7f0, type: 3}
+    size: {x: 2, y: 0.75, z: 0.8}
+    againstWall: 1
+    thumbnail: {fileID: 2800000, guid: f127c2310604c4f169f0c27951776f10, type: 3}
+  - id: conference-table
+    displayName: Conference table
+    category: Tables
+    prefab: {fileID: 8447179069519036949, guid: 0ae7ac992dad6479b868e26499f9c8d8, type: 3}
+    size: {x: 2.7, y: 0.75, z: 1.2}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: fad5f0b81fb444a239aebcc8a800bfdc, type: 3}
+  - id: cafe-table
+    displayName: Cafe table
+    category: Tables
+    prefab: {fileID: 4436539555690776185, guid: 12a9364ca87f44a99bff1c5b248105a0, type: 3}
+    size: {x: 0.9, y: 0.75, z: 0.9}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: 0988629504cb74ff7ade120c5c1b6645, type: 3}
+  - id: coffee-table
+    displayName: Coffee table
+    category: Tables
+    prefab: {fileID: 484872831540359062, guid: 2b2ade08d65a34bea93d19064dbb23db, type: 3}
+    size: {x: 1.2, y: 0.45, z: 0.65}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: 66eb195acfab64d4e84f94b58e96726e, type: 3}
+  - id: side-table
+    displayName: Side table
+    category: Tables
+    prefab: {fileID: 272324206079955363, guid: 5396d0021e5224542b3f4bbf09cf2173, type: 3}
+    size: {x: 0.6, y: 0.55, z: 0.6}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: 904f1fc79e89f40bea572dfa7dca3a0d, type: 3}
+  - id: tv-cabinet
+    displayName: TV cabinet
+    category: Tables
+    prefab: {fileID: 662658304091003348, guid: c8951a1db6dbd4de5be3b68860192041, type: 3}
+    size: {x: 0.95, y: 1.05, z: 0.5}
+    againstWall: 1
+    thumbnail: {fileID: 2800000, guid: 1e3784aa89f264945aacb58edffb9ffd, type: 3}
+  - id: bookshelf
+    displayName: Bookshelf
+    category: Storage
+    prefab: {fileID: 3273718159186159106, guid: 418e153026ed64bc4bc9ba9b4338bd89, type: 3}
+    size: {x: 1.65, y: 1.9, z: 0.4}
+    againstWall: 1
+    thumbnail: {fileID: 2800000, guid: a7985ba9374e746b0bb557c2bbe0cdcd, type: 3}
+  - id: dresser
+    displayName: Wardrobe
+    category: Storage
+    prefab: {fileID: 8985585663594809802, guid: b31f58a27c79a4a6a9cb8251f5b860f3, type: 3}
+    size: {x: 1, y: 1.8, z: 0.5}
+    againstWall: 1
+    thumbnail: {fileID: 2800000, guid: b10fbd822c6d14bdebc97313d5e442c0, type: 3}
+  - id: file-cabinet
+    displayName: File cabinet
+    category: Storage
+    prefab: {fileID: 4294614879248517815, guid: 241bc0bd98d09455eacd728f9de07d5d, type: 3}
+    size: {x: 0.45, y: 0.72, z: 0.6}
+    againstWall: 1
+    thumbnail: {fileID: 2800000, guid: aa58ff438f1074c3ca2efbddc58a6249, type: 3}
+  - id: sideboard
+    displayName: Sideboard
+    category: Storage
+    prefab: {fileID: 5246971536096639019, guid: 48627528ab66842e0a92a43b37c8231d, type: 3}
+    size: {x: 1.8, y: 0.9, z: 0.45}
+    againstWall: 1
+    thumbnail: {fileID: 2800000, guid: 92f96a20221f74776b3c8f11e884dc7b, type: 3}
+  - id: stove
+    displayName: Stove
+    category: Kitchen
+    prefab: {fileID: 3762441850784768568, guid: 2a42730bf9d27470b9254bbec6cb9e1d, type: 3}
+    size: {x: 0.6, y: 0.9, z: 0.6}
+    againstWall: 1
+    thumbnail: {fileID: 2800000, guid: 4ec625a407a524d8881ae9c6fff3bb86, type: 3}
+  - id: vending-machine
+    displayName: Vending machine
+    category: Kitchen
+    prefab: {fileID: 9135424937688026081, guid: 576fffbdcab7d4c01ab5448383f654ed, type: 3}
+    size: {x: 1, y: 1.9, z: 0.85}
+    againstWall: 1
+    thumbnail: {fileID: 2800000, guid: c00987050daf24f03be0205ce1000ae1, type: 3}
+  - id: floor-lamp
+    displayName: Floor lamp
+    category: Decor
+    prefab: {fileID: 4832145726944113219, guid: 17b36d9b59b1a46288642911dc1f3fa8, type: 3}
+    size: {x: 0.55, y: 1.65, z: 0.55}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: beb0816d198ce43c19a13f4e29ee2207, type: 3}
+  - id: standing-clock
+    displayName: Standing clock
+    category: Decor
+    prefab: {fileID: 4399620908311431551, guid: dfd378868f5644c96987cb954afcbc25, type: 3}
+    size: {x: 0.6, y: 2, z: 0.4}
+    againstWall: 1
+    thumbnail: {fileID: 2800000, guid: 5b69e4b096e5945a68d3699db85b2e51, type: 3}
+  - id: rug
+    displayName: Rug
+    category: Decor
+    prefab: {fileID: 5730117430389970027, guid: 65428ae20704649f0b9facbc2904b08e, type: 3}
+    size: {x: 2.35, y: 0.02, z: 1.43}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: 6cf17312acb2d47219252fd2ffc62dd6, type: 3}
+  - id: heartleaf
+    displayName: Heartleaf plant
+    category: Plants
+    prefab: {fileID: 8366149266765442387, guid: fa9beabdf40f34340a3b9af2e60f9335, type: 3}
+    size: {x: 0.72, y: 1.55, z: 0.62}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: c5c861931a96a44eda8c1eb06d664687, type: 3}
+  - id: monstera
+    displayName: Monstera
+    category: Plants
+    prefab: {fileID: 5631549532027240137, guid: 51b14e7424fd446c5a9e771d5b59089e, type: 3}
+    size: {x: 0.77, y: 1.55, z: 0.53}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: 645ef6c8d394f46d993fc8355ec32acb, type: 3}
+  - id: potted-tree
+    displayName: Potted tree
+    category: Plants
+    prefab: {fileID: 5114077047787015405, guid: 2e6bb97302a1c4162ae0fabad7b30220, type: 3}
+    size: {x: 0.95, y: 1.7, z: 0.95}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: 2720f39bf389543c29414c4809d329cf, type: 3}
+  - id: conifer
+    displayName: Conifer
+    category: Plants
+    prefab: {fileID: 5410281670872291524, guid: 604da8af930bb4d38aa586c585ad4b20, type: 3}
+    size: {x: 1.76, y: 2.7, z: 1.73}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: da99ed0e84462449382f3e53914c76cc, type: 3}
+  - id: tree
+    displayName: Tree
+    category: Plants
+    prefab: {fileID: 95622537429345996, guid: 21645789294354ddab33c8ff12282fc8, type: 3}
+    size: {x: 1.56, y: 2.86, z: 1.03}
+    againstWall: 0
+    thumbnail: {fileID: 2800000, guid: 6541e7f7da78b42e6a10eecd39b066ac, type: 3}
