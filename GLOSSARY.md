@@ -58,8 +58,12 @@ A placeable whose back sits flush against the nearest wall face when placed.
 _Avoid_: Wall-mounted
 
 **Game data**:
-Values a game stores on a wall, opening or placed object, such as an owner, a price or a paint colour. Saved with the layout; Handyman itself never reads them.
+Values a game stores on a wall, opening or placed object, such as an owner, a price or a paint colour. Saved with the layout; Handyman itself reads only a placed object's `animation`.
 _Avoid_: Metadata, tags, properties, attributes
+
+**Animation**:
+The clip a placed object's model plays, named by its `animation` game data; without one it plays the placeable's default clip.
+_Avoid_: State, pose, action
 
 ## Rules
 

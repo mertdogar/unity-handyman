@@ -140,6 +140,19 @@ view.Despawning += element => lampStates.Remove(element.Id);
 
 Keep long-lived state, such as whether a lamp is on, in a dictionary keyed by the object's id (or in its data), not only on the component. A removed-then-undone object comes back as a new GameObject with the same id. See [Best practices](best-practices.md#keep-ids-not-gameobjects).
 
+## Animate placed objects
+
+Give a placeable's prefab a legacy `Animation` component with its clips, a default **Animation** and **Wrap Mode** Loop. A model imported with glTFast (Animation: Legacy) or a legacy-rigged FBX already has one. Placed objects play the default clip; their `animation` data picks another:
+
+```csharp
+history.Execute(new SetData(objectId, LayoutView.AnimationKey, "Wave"));
+string playing = view.GetAnimation(objectId);   // "Wave", or the default clip if it has no "Wave"
+```
+
+In Build mode, selecting an object with more than one clip shows an **Animation** dropdown in the panel. Picks are ordinary edits: they undo, replay and save with the layout, and your game rules see them as `SetData`. A custom UI lists the clips with `view.GetAnimations(objectId)` and picks one with `controller.SetSelectedAnimation(clip)`.
+
+Scale a model on its prefab's root or on a child; either way the automatic collider is the placeable's **Size**.
+
 ## Sync edits between players
 
 Edits are deterministic: the same commands, executed in the same order on the same layout, give the same layout, ids included. So you can send the commands themselves:

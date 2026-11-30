@@ -30,6 +30,7 @@ namespace Handyman
         Button undoButton, redoButton, deleteButton, doorButton;
         Button[] tools;
         Label selection, message, help;
+        DropdownField animation;
 
         // Start, not OnEnable: the controller and view must have finished their own setup.
         void Start()
@@ -108,10 +109,12 @@ namespace Handyman
             var scroll = Classed(new ScrollView(), "hm-scroll");
             panel.Add(scroll);
             selection = Classed(new Label(), "hm-label");
+            animation = Classed(new DropdownField(text.animation), "hm-animation");
+            animation.RegisterValueChangedCallback(e => controller.SetSelectedAnimation(e.newValue));
             message = Classed(Classed(new Label(), "hm-label"), "hm-message");
             catalog = new CatalogGrid(controller, text);
             help = Classed(Classed(new Label(), "hm-label"), "hm-help");
-            foreach (var e in new VisualElement[] { selection, message, catalog, help }) scroll.Add(e);
+            foreach (var e in new VisualElement[] { selection, animation, message, catalog, help }) scroll.Add(e);
             Refresh();
         }
 
@@ -131,6 +134,13 @@ namespace Handyman
                 && controller.View.Layout.Walls.SelectMany(w => w.Openings).FirstOrDefault(o => o.Id == controller.Selection.Id)?.Kind == OpeningKind.Door);
 
             selection.text = text.Selection(controller);
+            var clips = controller.Selection.Kind == SelectionKind.PlacedObject ? controller.View.GetAnimations(controller.Selection.Id) : null;
+            animation.style.display = clips is { Length: > 1 } ? DisplayStyle.Flex : DisplayStyle.None;
+            if (clips is { Length: > 1 })
+            {
+                animation.choices = clips.ToList();
+                animation.SetValueWithoutNotify(controller.View.GetAnimation(controller.Selection.Id));
+            }
             message.text = controller.Message;
             message.style.display = string.IsNullOrEmpty(controller.Message) ? DisplayStyle.None : DisplayStyle.Flex;
             catalog.style.display = controller.Tool == BuildTool.Object ? DisplayStyle.Flex : DisplayStyle.None;

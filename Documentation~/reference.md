@@ -86,6 +86,8 @@ Add it to the GameObject whose local floor plane holds the building.
 | `string Save(bool pretty = true)` | The layout as JSON |
 | `void Load(string json)` | Replaces the layout and starts a fresh history. Throws `LayoutException` for a broken file, or one using a style or placeable this view doesn't have, and keeps the current layout. |
 | `GameObject GetInstance(string id)` | The GameObject showing a wall, opening or placed object, or `null` |
+| `string[] GetAnimations(string objectId)` | Clips the placed object's legacy `Animation` component can play; empty without one |
+| `string GetAnimation(string objectId)` | The clip it plays: its `animation` data (`AnimationKey`) when the clip exists, else the component's default clip |
 | `void Rebuild()` | Rebuilds everything (after changing a style's materials or models) |
 | `WallStyle StyleFor(Wall wall)` | The style a wall uses |
 | `OpenDoor(id)`, `CloseDoor(id)`, `ToggleDoor(id)`, `GetDoorState(id)` | Doors take `DoorSeconds` (0.25 s) to swing. `DoorState`: `Closed`, `Opening`, `Open`, `Closing`. |
@@ -115,7 +117,7 @@ Add it to the GameObject whose local floor plane holds the building.
 |---|---|
 | Id | What placed objects store; keep it stable |
 | Display Name, Category | Shown in the panel; empty category is "Other" |
-| Prefab | Origin at floor level, centre of the footprint |
+| Prefab | Origin at floor level, centre of the footprint. With no collider, it gets a box of **Size**, whatever the root's scale. A legacy `Animation` component makes it animated. |
 | Size | Footprint width, height, depth in metres |
 | Against Wall | Its back (−Z) snaps flush to the nearest wall |
 | Thumbnail | Optional `Texture2D` for the panel |
@@ -147,6 +149,7 @@ Add it next to the `LayoutView`.
 | `SetActivePlaceable(Placeable)`, `Placeable ActivePlaceable` | Picks the Object tool's item |
 | `Select(Selection)`, `Selection Selection` | `Selection` has `Kind` (`None`, `Wall`, `Opening`, `Node`, `PlacedObject`) and `Id` |
 | `Undo()`, `Redo()`, `DeleteSelection()` | |
+| `SetSelectedAnimation(string clip)` | Sets the selected placed object's `animation` data |
 | `ToggleNearestDoor(Vector3 worldPosition)` | Within Door Reach |
 | `string Message` | The last refusal or notice, for the panel |
 | `IReadOnlyList<Measurement> Measurements` | Lengths to show: `World` position, `Length`, `Angle` (NaN unless Shift is held while drawing) |
@@ -195,7 +198,7 @@ Other actions: `Point`, `PointerDelta`, `Click`, `Command` (Ctrl, ⌘).
 
 | Fields | |
 |---|---|
-| `title`, `walkHint`, `walkAround`, `tools[5]`, `toolKey`, `undo`, `redo`, `delete`, `openClose` | Buttons and labels |
+| `title`, `walkHint`, `walkAround`, `tools[5]`, `toolKey`, `undo`, `redo`, `delete`, `openClose`, `animation` | Buttons and labels |
 | `noCatalog`, `otherCategory`, `snapsAgainstWalls` | Catalog |
 | `wall` {length, height, thickness}, `node` {x, y, wall count}, `door` {state, width, height}, `window` {width, height, sill}, `placedObject` {name, rotation, scale, elevation}, `summary` {walls, openings, objects} | Selection text |
 | `uniformScale`, `axisScale`, `doorStates[4]`, `oneWall`/`manyWalls`, `oneOpening`/`manyOpenings`, `oneObject`/`manyObjects` | Parts of the above |
@@ -211,6 +214,7 @@ Methods for custom UIs: `Selection(controller)`, `Help(tool)`, `Tool(tool)`, `Me
 | `hm-panel`, `hm-title`, `hm-mode` | The panel, its title, the Walk button |
 | `hm-row`, `hm-button`, `hm-button--active` | Button rows, buttons, the current tool |
 | `hm-scroll`, `hm-label`, `hm-message`, `hm-help` | Scrolling area, selection text, refusals, help |
+| `hm-animation` | The selected object's Animation dropdown |
 | `hm-catalog`, `hm-category`, `hm-grid`, `hm-tile`, `hm-tile--active`, `hm-thumb`, `hm-tile-label` | Catalog |
 | `hm-walk` | The Walk-mode hint |
 | `hm-measures`, `hm-measure` | Length labels layer and each label |

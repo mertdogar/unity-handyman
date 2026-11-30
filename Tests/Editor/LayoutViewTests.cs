@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools.Utils;
 
 namespace Handyman.Tests
 {
@@ -324,6 +325,61 @@ namespace Handyman.Tests
             StringAssert.Contains("piano", e.Message);
             Assert.AreSame(instance, view.GetInstance(keep), "the current layout is still showing");
             Assert.AreEqual(keep, view.Layout.Objects.Single().Id);
+        }
+
+        [Test]
+        public void TheAutomaticColliderIsThePlaceableSizeWhenThePrefabRootIsScaled()
+        {
+            prefab.transform.localScale = Vector3.one * 0.01f;
+            var id = H.Execute(new PlaceObject("sofa", Vector2.zero)).ObjectId;
+            var box = view.GetInstance(id).GetComponent<BoxCollider>();
+            Assert.That(Vector3.Scale(box.size, box.transform.lossyScale), Is.EqualTo(new Vector3(2, 0.8f, 0.9f)).Using(Vector3EqualityComparer.Instance));
+        }
+
+        GameObject AnimatedPrefab()
+        {
+            var go = new GameObject("Animated");
+            var anim = go.AddComponent<Animation>();
+            foreach (var name in new[] { "Idle", "Wave" })
+            {
+                var clip = new AnimationClip { name = name, legacy = true };
+                clip.SetCurve("", typeof(Transform), "localPosition.y", AnimationCurve.Linear(0, 0, 1, 0));
+                anim.AddClip(clip, name);
+            }
+            anim.clip = anim.GetClip("Idle");
+            catalog.placeables.Add(new Placeable { id = "dancer", prefab = go, size = Vector3.one });
+            return go;
+        }
+
+        [Test]
+        public void APlacedObjectPlaysTheClipItsAnimationDataNames()
+        {
+            var animated = AnimatedPrefab();
+            try
+            {
+                var id = H.Execute(new PlaceObject("dancer", Vector2.zero)).ObjectId;
+                CollectionAssert.AreEquivalent(new[] { "Idle", "Wave" }, view.GetAnimations(id));
+                Assert.AreEqual("Idle", view.GetAnimation(id), "no data plays the default clip");
+
+                H.Execute(new SetData(id, LayoutView.AnimationKey, "Wave"));
+                Assert.AreEqual("Wave", view.GetAnimation(id));
+                Assert.IsTrue(view.GetInstance(id).GetComponent<Animation>().IsPlaying("Wave"));
+
+                H.Execute(new SetData(id, LayoutView.AnimationKey, "Moonwalk"));
+                Assert.AreEqual("Idle", view.GetAnimation(id), "an unknown clip falls back to the default");
+
+                H.Undo();
+                Assert.AreEqual("Wave", view.GetAnimation(id));
+            }
+            finally { Object.DestroyImmediate(animated); }
+        }
+
+        [Test]
+        public void ObjectsWithoutAnAnimationHaveNoClips()
+        {
+            var id = H.Execute(new PlaceObject("sofa", Vector2.zero)).ObjectId;
+            CollectionAssert.IsEmpty(view.GetAnimations(id));
+            Assert.IsNull(view.GetAnimation(id));
         }
 
         [Test]

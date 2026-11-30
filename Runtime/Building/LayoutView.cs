@@ -16,6 +16,8 @@ namespace Handyman
     public sealed class LayoutView : MonoBehaviour
     {
         public const float DoorSeconds = 0.25f;
+        // Placed-object data naming the clip its legacy Animation component plays.
+        public const string AnimationKey = "animation";
 
         [SerializeField] WallStyle defaultStyle;
         [SerializeField] List<WallStyle> styles = new();
@@ -105,6 +107,30 @@ namespace Handyman
             if (walls.TryGetValue(id, out var w)) return w.go;
             if (openings.TryGetValue(id, out var o)) return o;
             return objects.TryGetValue(id, out var p) ? p.go : null;
+        }
+
+        // The clips a placed object's legacy Animation component can play; empty when it has none.
+        public string[] GetAnimations(string objectId)
+        {
+            var anim = AnimationOf(objectId);
+            return anim ? anim.Cast<AnimationState>().Select(s => s.name).ToArray() : Array.Empty<string>();
+        }
+
+        // The clip a placed object plays: its "animation" data when the Animation has that clip, else the default clip.
+        public string GetAnimation(string objectId)
+        {
+            var anim = AnimationOf(objectId);
+            if (!anim) return null;
+            return Layout.GetObject(objectId).Data.TryGetValue(AnimationKey, out var clip) && anim.GetClip(clip) ? clip : anim.clip ? anim.clip.name : null;
+        }
+
+        Animation AnimationOf(string objectId) => GetInstance(objectId) is { } go ? go.GetComponentInChildren<Animation>() : null;
+
+        void Animate(string objectId)
+        {
+            var clip = GetAnimation(objectId);
+            var anim = AnimationOf(objectId);
+            if (clip != null && !anim.IsPlaying(clip)) anim.CrossFade(clip);
         }
 
         // ---------- doors ----------
@@ -208,13 +234,13 @@ namespace Handyman
             foreach (var o in layout.Objects)
             {
                 var p = placeableOf[o.Id];
-                if (objects.TryGetValue(o.Id, out var b) && b.placeableId == o.PlaceableId)
+                if (objects.TryGetValue(o.Id, out var b) && b.placeableId == o.PlaceableId) Pose(b.go, o, p);
+                else
                 {
-                    Pose(b.go, o, p);
-                    continue;
+                    if (b != null) RemoveObject(o.Id);
+                    objects[o.Id] = BuildObject(o, p);
                 }
-                if (b != null) RemoveObject(o.Id);
-                objects[o.Id] = BuildObject(o, p);
+                Animate(o.Id);
             }
             var liveObjects = new HashSet<string>(layout.Objects.Select(o => o.Id));
             foreach (var id in objects.Keys.Where(id => !liveObjects.Contains(id)).ToList()) RemoveObject(id);
@@ -342,7 +368,13 @@ namespace Handyman
             var el = go.AddComponent<LayoutElement>();
             el.Kind = LayoutElementKind.PlacedObject;
             el.Id = o.Id;
-            if (!go.GetComponentInChildren<Collider>()) AddBox(go, new Vector3(0, p.size.y / 2, 0), p.size);
+            if (!go.GetComponentInChildren<Collider>())
+            {
+                // The box is in the instance's space, which carries the prefab root's scale; undo it so the box is p.size.
+                var s = p.prefab.transform.localScale;
+                var unscale = new Vector3(1 / s.x, 1 / s.y, 1 / s.z);
+                AddBox(go, Vector3.Scale(new Vector3(0, p.size.y / 2, 0), unscale), Vector3.Scale(p.size, unscale));
+            }
             Spawned?.Invoke(el);
             return new BuiltObject { go = go, placeableId = o.PlaceableId };
         }

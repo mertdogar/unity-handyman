@@ -170,6 +170,12 @@ namespace Handyman
         public void Undo() { drawStart = null; EndDrag(); previewKey = null; History.Undo(); Changed(); }
         public void Redo() { drawStart = null; EndDrag(); previewKey = null; History.Redo(); Changed(); }
 
+        // Plays a clip on the selected placed object, stored as its "animation" data so it saves and undoes.
+        public void SetSelectedAnimation(string clip)
+        {
+            if (Selection.Kind == SelectionKind.PlacedObject) Run(new SetData(Selection.Id, LayoutView.AnimationKey, clip));
+        }
+
         public void DeleteSelection()
         {
             var s = Selection;

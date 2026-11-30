@@ -17,6 +17,7 @@ namespace Handyman
         public string[] tools = { "Select", "Wall", "Window", "Door", "Object" };
         public string toolKey = "Key {0}";
         public string undo = "Undo", redo = "Redo", delete = "Delete", openClose = "Open/Close";
+        public string animation = "Animation";
 
         [Header("Catalog")]
         public string noCatalog = "Assign a Catalog to the LayoutView to place objects.";
