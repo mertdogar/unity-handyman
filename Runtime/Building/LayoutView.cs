@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using UnityEngine;
 
 namespace Handyman
 {
     public enum DoorState { Closed, Opening, Open, Closing }
 
-    // Shows a layout in the scene and keeps it in sync: every change to the history rebuilds the walls,
-    // openings and placed objects under this transform. Layout coordinates are this transform's local XZ plane.
+    // Shows a layout in the scene and keeps it in sync. Each edit rebuilds only the walls whose shape changed
+    // (an edited wall, or one whose junction moved) and moves placed objects in place, so their GameObjects and
+    // any state on them survive. Layout coordinates are this transform's local XZ plane.
     [DisallowMultipleComponent]
     public sealed class LayoutView : MonoBehaviour
     {
@@ -20,9 +23,25 @@ namespace Handyman
 
         LayoutHistory history;
         Transform built;
-        readonly List<Mesh> meshes = new();
+        readonly Dictionary<string, BuiltWall> walls = new();
+        readonly Dictionary<string, GameObject> openings = new();
+        readonly Dictionary<string, BuiltObject> objects = new();
         readonly Dictionary<string, Door> doors = new();
         static Material fallback;
+
+        sealed class BuiltWall
+        {
+            public GameObject go;
+            public string signature;
+            public readonly List<Mesh> meshes = new();
+            public readonly List<string> openingIds = new();
+        }
+
+        sealed class BuiltObject
+        {
+            public GameObject go;
+            public string placeableId;
+        }
 
         sealed class Door
         {
@@ -33,8 +52,13 @@ namespace Handyman
             public Collider blocker;
         }
 
+        // After every sync, once the scene matches the layout.
         public event Action Rebuilt;
         public event Action<string, DoorState> DoorStateChanged;
+        // A wall, opening or placed object was just built. Attach your own components here.
+        public event Action<LayoutElement> Spawned;
+        // A wall, opening or placed object is about to be destroyed.
+        public event Action<LayoutElement> Despawning;
 
         public WallStyle DefaultStyle { get => defaultStyle; set { defaultStyle = value; Rebuild(); } }
         public List<WallStyle> Styles => styles;
@@ -49,9 +73,9 @@ namespace Handyman
 
         public void Use(LayoutHistory h)
         {
-            if (history != null) history.Changed -= Rebuild;
+            if (history != null) history.Changed -= Sync;
             history = h ?? throw new ArgumentNullException(nameof(h));
-            history.Changed += Rebuild;
+            history.Changed += Sync;
             Rebuild();
         }
 
@@ -69,6 +93,15 @@ namespace Handyman
         {
             if (string.IsNullOrEmpty(w.StyleId) || (defaultStyle && defaultStyle.id == w.StyleId)) return defaultStyle;
             return styles.FirstOrDefault(s => s && s.id == w.StyleId) ?? throw new LayoutException($"Wall \"{w.Id}\" uses unknown style \"{w.StyleId}\"");
+        }
+
+        // The GameObject currently showing a wall, opening or placed object, or null.
+        public GameObject GetInstance(string id)
+        {
+            _ = History;
+            if (walls.TryGetValue(id, out var w)) return w.go;
+            if (openings.TryGetValue(id, out var o)) return o;
+            return objects.TryGetValue(id, out var p) ? p.go : null;
         }
 
         // ---------- doors ----------
@@ -127,30 +160,87 @@ namespace Handyman
 
         void OnDestroy()
         {
-            if (history != null) history.Changed -= Rebuild;
-            DestroyMeshes();
+            if (history != null) history.Changed -= Sync;
+            foreach (var w in walls.Values) foreach (var m in w.meshes) Kill(m);
         }
 
+        // Rebuilds everything from scratch, e.g. after changing a style's materials.
         public void Rebuild()
         {
             if (history == null) return;
-            if (built) { built.gameObject.SetActive(false); Kill(built.gameObject); }
-            DestroyMeshes();
-            built = new GameObject("Built").transform;
-            built.SetParent(transform, false);
+            foreach (var id in walls.Keys.ToList()) RemoveWall(id);
+            foreach (var id in objects.Keys.ToList()) RemoveObject(id);
+            Sync();
+        }
 
+        void Sync()
+        {
+            if (history == null) return;
+            if (!built)
+            {
+                built = new GameObject("Built").transform;
+                built.SetParent(transform, false);
+            }
             var layout = history.Layout;
+            var styleOf = layout.Walls.ToDictionary(w => w.Id, StyleFor);
+            var placeableOf = layout.Objects.ToDictionary(o => o.Id, PlaceableFor);
             var previous = new Dictionary<string, Door>(doors);
             doors.Clear();
-            foreach (var w in layout.Walls) BuildWall(layout, w, previous);
-            foreach (var o in layout.Objects) BuildObject(o);
+
+            foreach (var w in layout.Walls)
+            {
+                var style = styleOf[w.Id];
+                var signature = Signature(layout, w, style);
+                if (walls.TryGetValue(w.Id, out var b) && b.signature == signature)
+                {
+                    foreach (var id in b.openingIds) if (previous.TryGetValue(id, out var d)) doors[id] = d;
+                    continue;
+                }
+                if (b != null) RemoveWall(w.Id);
+                walls[w.Id] = BuildWall(layout, w, style, signature, previous);
+            }
+            var liveWalls = new HashSet<string>(layout.Walls.Select(w => w.Id));
+            foreach (var id in walls.Keys.Where(id => !liveWalls.Contains(id)).ToList()) RemoveWall(id);
+
+            foreach (var o in layout.Objects)
+            {
+                var p = placeableOf[o.Id];
+                if (objects.TryGetValue(o.Id, out var b) && b.placeableId == o.PlaceableId)
+                {
+                    Pose(b.go, o, p);
+                    continue;
+                }
+                if (b != null) RemoveObject(o.Id);
+                objects[o.Id] = BuildObject(o, p);
+            }
+            var liveObjects = new HashSet<string>(layout.Objects.Select(o => o.Id));
+            foreach (var id in objects.Keys.Where(id => !liveObjects.Contains(id)).ToList()) RemoveObject(id);
+
             Rebuilt?.Invoke();
         }
 
-        void BuildWall(Layout layout, Wall w, Dictionary<string, Door> previous)
+        // Everything a wall's GameObject is built from. Junction extensions come through SolidPieces.
+        static string Signature(Layout layout, Wall w, WallStyle style)
         {
-            var style = StyleFor(w);
+            var s = new StringBuilder();
+            void F(float f) => s.Append(f.ToString("R", CultureInfo.InvariantCulture)).Append(',');
+            F(w.Start.Position.x); F(w.Start.Position.y); F(w.End.Position.x); F(w.End.Position.y);
+            F(w.Thickness); F(w.Height);
+            s.Append(style ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(style) : 0).Append('|');
+            foreach (var r in LayoutGeometry.SolidPieces(layout, w)) { F(r.x); F(r.y); F(r.width); F(r.height); }
+            foreach (var o in w.Openings)
+            {
+                s.Append('|').Append(o.Id).Append(o.Kind).Append(o.Shape.HingeAtEnd).Append(o.Shape.SwingFlipped);
+                F(o.Shape.Offset); F(o.Shape.Width); F(o.Shape.Height); F(o.Shape.Sill);
+            }
+            return s.ToString();
+        }
+
+        BuiltWall BuildWall(Layout layout, Wall w, WallStyle style, string signature, Dictionary<string, Door> previous)
+        {
+            var b = new BuiltWall { signature = signature };
             var t = Child(built, w.Id, LayoutElementKind.Wall);
+            b.go = t.gameObject;
             t.localPosition = new Vector3(w.Start.Position.x, 0, w.Start.Position.y);
             t.localRotation = Quaternion.LookRotation(new Vector3(w.Direction.x, 0, w.Direction.y));
 
@@ -161,11 +251,13 @@ namespace Handyman
                 mesh.Add(c, s);
                 AddBox(t.gameObject, c, s);
             }
-            Render(t.gameObject, mesh, w.Id, Mat(style ? style.wall : null));
+            Render(t.gameObject, mesh, w.Id, b.meshes, Mat(style ? style.wall : null));
 
             foreach (var o in w.Openings)
             {
                 var ot = Child(t, o.Id, LayoutElementKind.Opening);
+                openings[o.Id] = ot.gameObject;
+                b.openingIds.Add(o.Id);
                 float mid = o.Shape.Offset + o.Shape.Width / 2;
                 Vector3 hole = new(0, o.Bottom + o.Shape.Height / 2, mid), holeSize = new(w.Thickness, o.Shape.Height, o.Shape.Width);
                 if (o.Kind == OpeningKind.Window)
@@ -173,14 +265,18 @@ namespace Handyman
                     var m = new BoxMesh();
                     m.Add(hole, new Vector3(w.Thickness * 0.25f, o.Shape.Height, o.Shape.Width), 0);
                     m.Add(new Vector3(0, o.Shape.Sill + 0.03f, mid), new Vector3(w.Thickness + 0.08f, 0.06f, o.Shape.Width + 0.08f), 1);
-                    Render(ot.gameObject, m, o.Id, Mat(style ? style.glass : null), Mat(style ? style.sill : null));
+                    Render(ot.gameObject, m, o.Id, b.meshes, Mat(style ? style.glass : null), Mat(style ? style.sill : null));
                     AddBox(ot.gameObject, hole, holeSize);
                 }
-                else BuildDoor(w, o, ot, hole, holeSize, style, previous);
+                else BuildDoor(o, ot, hole, holeSize, style, previous, b.meshes);
             }
+
+            Spawned?.Invoke(t.GetComponent<LayoutElement>());
+            foreach (var id in b.openingIds) Spawned?.Invoke(openings[id].GetComponent<LayoutElement>());
+            return b;
         }
 
-        void BuildDoor(Wall w, Opening o, Transform ot, Vector3 hole, Vector3 holeSize, WallStyle style, Dictionary<string, Door> previous)
+        void BuildDoor(Opening o, Transform ot, Vector3 hole, Vector3 holeSize, WallStyle style, Dictionary<string, Door> previous, List<Mesh> meshes)
         {
             AddBox(ot.gameObject, hole, holeSize).isTrigger = true; // lets raycasts find an open door
             var blocker = AddBox(ot.gameObject, hole, holeSize);
@@ -192,7 +288,7 @@ namespace Handyman
             panel.transform.SetParent(pivot, false);
             var m = new BoxMesh();
             m.Add(new Vector3(0, o.Shape.Height / 2, (o.Shape.HingeAtEnd ? -1 : 1) * o.Shape.Width / 2), new Vector3(0.05f, o.Shape.Height - 0.01f, o.Shape.Width - 0.02f));
-            Render(panel, m, o.Id, Mat(style ? style.door : null));
+            Render(panel, m, o.Id, meshes, Mat(style ? style.door : null));
 
             var d = previous.TryGetValue(o.Id, out var old) ? old : new Door();
             d.pivot = pivot;
@@ -203,19 +299,52 @@ namespace Handyman
             doors[o.Id] = d;
         }
 
-        void BuildObject(PlacedObject o)
+        void RemoveWall(string id)
+        {
+            var b = walls[id];
+            walls.Remove(id);
+            foreach (var o in b.openingIds)
+            {
+                if (openings.TryGetValue(o, out var go) && go) Despawning?.Invoke(go.GetComponent<LayoutElement>());
+                openings.Remove(o);
+            }
+            if (b.go) Despawning?.Invoke(b.go.GetComponent<LayoutElement>());
+            Discard(b.go);
+            foreach (var m in b.meshes) Kill(m);
+        }
+
+        Placeable PlaceableFor(PlacedObject o)
         {
             var p = (catalog ? catalog.Find(o.PlaceableId) : null) ?? throw new LayoutException($"Placeable \"{o.PlaceableId}\" is not in the catalog");
-            if (!p.prefab) throw new LayoutException($"Placeable \"{p.id}\" has no prefab");
+            return p.prefab ? p : throw new LayoutException($"Placeable \"{p.id}\" has no prefab");
+        }
+
+        BuiltObject BuildObject(PlacedObject o, Placeable p)
+        {
             var go = Instantiate(p.prefab, built, false);
             go.name = o.Id;
-            go.transform.localPosition = new Vector3(o.Position.x, o.Elevation, o.Position.y);
-            go.transform.localRotation = Quaternion.Euler(0, o.Rotation, 0);
-            go.transform.localScale = Vector3.Scale(p.prefab.transform.localScale, o.Scale);
+            Pose(go, o, p);
             var el = go.AddComponent<LayoutElement>();
             el.Kind = LayoutElementKind.PlacedObject;
             el.Id = o.Id;
             if (!go.GetComponentInChildren<Collider>()) AddBox(go, new Vector3(0, p.size.y / 2, 0), p.size);
+            Spawned?.Invoke(el);
+            return new BuiltObject { go = go, placeableId = o.PlaceableId };
+        }
+
+        static void Pose(GameObject go, PlacedObject o, Placeable p)
+        {
+            go.transform.localPosition = new Vector3(o.Position.x, o.Elevation, o.Position.y);
+            go.transform.localRotation = Quaternion.Euler(0, o.Rotation, 0);
+            go.transform.localScale = Vector3.Scale(p.prefab.transform.localScale, o.Scale);
+        }
+
+        void RemoveObject(string id)
+        {
+            var b = objects[id];
+            objects.Remove(id);
+            if (b.go) Despawning?.Invoke(b.go.GetComponent<LayoutElement>());
+            Discard(b.go);
         }
 
         static Transform Child(Transform parent, string id, LayoutElementKind kind)
@@ -236,7 +365,7 @@ namespace Handyman
             return c;
         }
 
-        void Render(GameObject go, BoxMesh m, string name, params Material[] mats)
+        static void Render(GameObject go, BoxMesh m, string name, List<Mesh> meshes, params Material[] mats)
         {
             var mesh = m.ToMesh(name);
             meshes.Add(mesh);
@@ -257,10 +386,12 @@ namespace Handyman
             return fallback;
         }
 
-        void DestroyMeshes()
+        // Deactivates first so a deferred Destroy in Play mode can't be hit by raycasts or found this frame.
+        static void Discard(GameObject go)
         {
-            foreach (var m in meshes) Kill(m);
-            meshes.Clear();
+            if (!go) return;
+            go.SetActive(false);
+            Kill(go);
         }
 
         static void Kill(UnityEngine.Object o)

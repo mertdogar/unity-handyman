@@ -161,6 +161,74 @@ namespace Handyman.Tests
         }
 
         [Test]
+        public void EditingAnObjectMovesTheSameInstance()
+        {
+            var id = H.Execute(new PlaceObject("sofa", new Vector2(1, 1))).ObjectId;
+            var go = view.GetInstance(id);
+            H.Execute(new SetObjectTransform(id, new Vector2(3, 2), 45, Vector3.one * 2, 0.5f));
+            Assert.AreSame(go, view.GetInstance(id));
+            Assert.AreEqual(new Vector3(3, 0.5f, 2), go.transform.localPosition);
+            Assert.AreEqual(Vector3.one * 2, go.transform.localScale);
+        }
+
+        [Test]
+        public void UnrelatedEditsKeepEveryInstance()
+        {
+            var w = H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f)).WallId;
+            var d = H.Execute(new AddOpening(w, OpeningKind.Door, new OpeningShape { Offset = 1, Width = 1, Height = 2.1f })).OpeningId;
+            var o = H.Execute(new PlaceObject("sofa", new Vector2(2, 2))).ObjectId;
+            var (wall, door, obj) = (view.GetInstance(w), view.GetInstance(d), view.GetInstance(o));
+            H.Execute(new AddWall(new Vector2(10, 10), new Vector2(14, 10), 0.2f, 2.7f));
+            H.Execute(new PlaceObject("sofa", new Vector2(8, 8)));
+            Assert.AreSame(wall, view.GetInstance(w));
+            Assert.AreSame(door, view.GetInstance(d));
+            Assert.AreSame(obj, view.GetInstance(o));
+        }
+
+        [Test]
+        public void AWallIsRebuiltWhenAJoiningWallChangesItsEnds()
+        {
+            var w = H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f)).WallId;
+            var before = view.GetInstance(w);
+            H.Execute(new AddWall(new Vector2(4, 0), new Vector2(4, 3), 0.2f, 2.7f));
+            Assert.AreNotSame(before, view.GetInstance(w));
+            Assert.IsTrue(before == null, "the old wall is destroyed");
+            Assert.AreEqual(2, Elements(LayoutElementKind.Wall).Length);
+        }
+
+        [Test]
+        public void SpawnAndDespawnEventsReportPlacedObjects()
+        {
+            var spawned = new System.Collections.Generic.List<string>();
+            var gone = new System.Collections.Generic.List<string>();
+            view.Spawned += e => { if (e.Kind == LayoutElementKind.PlacedObject) spawned.Add(e.Id); };
+            view.Despawning += e => { if (e.Kind == LayoutElementKind.PlacedObject) gone.Add(e.Id); };
+            var id = H.Execute(new PlaceObject("sofa", Vector2.one)).ObjectId;
+            H.Execute(new SetObjectTransform(id, new Vector2(2, 2), 0, Vector3.one, 0));
+            H.Execute(new RemoveObject(id));
+            H.Undo();
+            CollectionAssert.AreEqual(new[] { id, id }, spawned);
+            CollectionAssert.AreEqual(new[] { id }, gone);
+        }
+
+        [Test]
+        public void AReusedIdWithAnotherPlaceableGetsItsOwnPrefab()
+        {
+            var lampPrefab = new GameObject("LampPrefab");
+            lampPrefab.AddComponent<Light>();
+            catalog.placeables.Add(new Placeable { id = "lamp", prefab = lampPrefab, size = Vector3.one });
+            try
+            {
+                var sofa = H.Execute(new PlaceObject("sofa", Vector2.one)).ObjectId;
+                H.Undo();
+                var lamp = H.Execute(new PlaceObject("lamp", Vector2.one)).ObjectId;
+                Assert.AreEqual(sofa, lamp, "undo frees the id for reuse");
+                Assert.NotNull(view.GetInstance(lamp).GetComponent<Light>());
+            }
+            finally { Object.DestroyImmediate(lampPrefab); }
+        }
+
+        [Test]
         public void WallsWithAnUnknownStyleAreReported()
         {
             Assert.Throws<LayoutException>(() => H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f, "marble")));

@@ -53,7 +53,17 @@ var door = view.History.Execute(new AddOpening(wall, OpeningKind.Door, new Openi
 view.OpenDoor(door);   // also CloseDoor, ToggleDoor, GetDoorState, DoorStateChanged
 ```
 
-Every edit rebuilds the view. A closed door blocks passage until it is fully open and blocks again as soon as it starts closing; check the doorway is clear before closing it. Windows always block. Built GameObjects carry a `LayoutElement` (kind and id) so raycasts can tell what was hit.
+Every edit syncs the view, rebuilding only what changed. A wall is rebuilt when it, its openings or a junction at its ends change. A placed object keeps its GameObject when it is moved, turned, scaled or raised, so components you add to it and their state survive edits:
+
+```csharp
+view.Spawned += el => { if (el.Kind == LayoutElementKind.PlacedObject) el.gameObject.AddComponent<Flicker>(); };
+view.Despawning += el => Debug.Log($"{el.Id} is going away");
+var lamp = view.GetInstance(objectId);   // the GameObject showing a wall, opening or placed object
+```
+
+Undo can reuse an id, so key your own state by id and listen to `Spawned` rather than caching GameObjects forever. `Rebuild()` rebuilds everything, e.g. after editing a style's materials.
+
+A closed door blocks passage until it is fully open and blocks again as soon as it starts closing; check the doorway is clear before closing it. Windows always block. Built GameObjects carry a `LayoutElement` (kind and id) so raycasts can tell what was hit.
 
 ## Saving and loading
 
