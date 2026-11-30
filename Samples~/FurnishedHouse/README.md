@@ -9,6 +9,14 @@ Open **Furnished House.unity** and press Play. Requires the Universal Render Pip
 - **Build mode:** see the panel on the left, or the package README for every control.
 - **F5** saves the layout to `Application.persistentDataPath/handyman-layout.json`; **F9** loads it.
 
+## Art bible
+
+- **Style:** warm low-poly dollhouse. Soft URP Lit, rounded chunky shapes, flat colours; only the furniture carries texture.
+- **Palette:** lawn `#739461` · plaster `#E6DECC` · oak `#8C5E38` · trim `#F7F5ED` · overalls `#3F6E8C` · skin `#E9C29A` · hard hat `#F2B134` · sky ground `#5F7F50` · Build-mode accent `#E07B2A`.
+- **Mood:** late-morning sun, warm key and a cool blue sky; one lamp warms the living room.
+
+New colours come from this list. The materials in `Materials/` are its single source.
+
 What's here:
 
 | | |

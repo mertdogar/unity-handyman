@@ -16,7 +16,7 @@ namespace Handyman
         static readonly string[] ToolNames = { "Select", "Wall", "Window", "Door", "Object" };
 
         UIDocument doc;
-        VisualElement panel, walk, catalog;
+        VisualElement panel, walk, catalog, measures;
         Button modeButton, undoButton, redoButton, deleteButton, doorButton;
         Button[] tools;
         Label selection, message, help;
@@ -30,7 +30,10 @@ namespace Handyman
             {
                 var settings = ScriptableObject.CreateInstance<PanelSettings>();
                 settings.themeStyleSheet = Resources.Load<ThemeStyleSheet>("HandymanTheme");
-                settings.scaleMode = PanelScaleMode.ConstantPixelSize;
+                settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+                settings.referenceResolution = new Vector2Int(1280, 720);
+                settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+                settings.match = 0.5f;
                 doc.panelSettings = settings;
             }
             Build();
@@ -72,7 +75,7 @@ namespace Handyman
             panel.AddToClassList("hm-panel");
             root.Add(panel);
             panel.Add(Classed(new Label("Handyman"), "hm-title"));
-            modeButton = Classed(new Button(() => controller.Exit()) { text = "Walk around (Tab)" }, "hm-button");
+            modeButton = Classed(Classed(new Button(() => controller.Exit()) { text = "Walk around (Tab)" }, "hm-button"), "hm-mode");
             panel.Add(modeButton);
 
             var toolRow = Classed(new VisualElement(), "hm-row");
@@ -95,6 +98,29 @@ namespace Handyman
             catalog = new VisualElement();
             help = Classed(Classed(new Label(), "hm-label"), "hm-help");
             foreach (var e in new VisualElement[] { selection, message, catalog, help }) scroll.Add(e);
+
+            measures = new VisualElement { pickingMode = PickingMode.Ignore };
+            measures.StretchToParentSize();
+            root.Insert(0, measures);
+        }
+
+        void LateUpdate()
+        {
+            if (measures == null) return;
+            var list = controller.Active ? controller.Measurements : System.Array.Empty<Measurement>();
+            var cam = controller.ViewCamera;
+            while (measures.childCount < list.Count) measures.Add(Classed(new Label { pickingMode = PickingMode.Ignore }, "hm-measure"));
+            for (int i = 0; i < measures.childCount; i++)
+            {
+                var label = (Label)measures[i];
+                bool show = i < list.Count && cam && Vector3.Dot(list[i].World - cam.transform.position, cam.transform.forward) > 0;
+                label.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!show) continue;
+                var p = RuntimePanelUtils.CameraTransformWorldToPanel(measures.panel, list[i].World, cam);
+                label.text = list[i].Text;
+                label.style.left = p.x;
+                label.style.top = p.y;
+            }
         }
 
         void BuildCatalog()

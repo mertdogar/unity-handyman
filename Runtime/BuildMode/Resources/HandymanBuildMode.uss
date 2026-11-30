@@ -1,35 +1,74 @@
 .hm-panel {
     position: absolute;
-    left: 10px;
-    top: 10px;
-    bottom: 10px;
+    left: 12px;
+    top: 12px;
+    max-height: 95%;
     width: 300px;
-    padding: 8px;
-    border-radius: 8px;
-    background-color: rgba(22, 24, 28, 0.9);
-    color: rgb(232, 232, 232);
+    padding: 10px;
+    border-radius: 10px;
+    background-color: rgba(26, 28, 33, 0.94);
+    color: rgb(230, 232, 236);
 }
-.hm-title { -unity-font-style: bold; font-size: 14px; margin-bottom: 6px; color: rgb(240, 240, 240); }
-.hm-row { flex-direction: row; margin-bottom: 4px; }
-.hm-button { margin: 1px; padding: 4px 0; font-size: 11px; }
+.hm-title { -unity-font-style: bold; font-size: 15px; margin: 0 0 8px 2px; color: rgb(245, 246, 248); }
+.hm-row { flex-direction: row; margin-bottom: 6px; }
+.hm-button {
+    margin: 0 1px;
+    padding: 5px 0;
+    font-size: 11px;
+    border-width: 0;
+    border-radius: 5px;
+    background-color: rgb(46, 50, 58);
+    color: rgb(222, 226, 232);
+}
+.hm-button:hover { background-color: rgb(62, 67, 78); }
+.hm-button:active { background-color: rgb(78, 84, 96); }
+.hm-button:disabled { opacity: 0.35; }
 .hm-row > .hm-button { flex-grow: 1; flex-basis: 0; }
-.hm-button--active { background-color: rgb(224, 123, 42); color: rgb(255, 255, 255); }
-.hm-label { white-space: normal; font-size: 12px; margin: 4px 0; color: rgb(232, 232, 232); }
-.hm-message { color: rgb(255, 179, 71); }
-.hm-help { color: rgb(150, 170, 185); font-size: 11px; }
-.hm-scroll { flex-grow: 1; }
-.hm-category { -unity-font-style: bold; margin-top: 6px; color: rgb(240, 240, 240); }
+.hm-mode { margin: 0 0 6px 0; background-color: rgb(38, 42, 49); color: rgb(176, 184, 196); }
+.hm-button--active, .hm-button--active:hover { background-color: rgb(224, 123, 42); color: rgb(255, 255, 255); -unity-font-style: bold; }
+.hm-label { white-space: normal; font-size: 12px; margin: 4px 2px; color: rgb(230, 232, 236); }
+.hm-message { color: rgb(255, 179, 71); background-color: rgba(224, 123, 42, 0.14); border-radius: 5px; padding: 5px 6px; }
+.hm-help { color: rgb(150, 160, 174); font-size: 11px; margin-top: 8px; }
+.hm-scroll { flex-grow: 1; flex-shrink: 1; }
+.hm-scroll .unity-scroller--vertical { width: 6px; margin-left: 2px; }
+.hm-scroll .unity-scroller__low-button, .hm-scroll .unity-scroller__high-button { display: none; }
+.hm-scroll .unity-scroller__slider { margin: 0; }
+.hm-scroll .unity-base-slider__tracker { background-color: rgba(255, 255, 255, 0.04); border-width: 0; border-radius: 3px; }
+.hm-scroll .unity-base-slider__dragger { background-color: rgb(84, 90, 102); border-width: 0; border-radius: 3px; left: 0; width: 6px; }
+.hm-category { -unity-font-style: bold; font-size: 12px; margin: 10px 2px 4px 2px; color: rgb(245, 246, 248); }
 .hm-grid { flex-direction: row; flex-wrap: wrap; }
-.hm-tile { width: 86px; height: 104px; margin: 2px; padding: 2px; align-items: center; }
-.hm-tile--active { border-color: rgb(224, 123, 42); border-width: 2px; }
-.hm-thumb { width: 72px; height: 72px; }
-.hm-tile-label { font-size: 10px; white-space: normal; -unity-text-align: middle-center; }
+.hm-tile {
+    width: 84px;
+    height: 102px;
+    margin: 2px;
+    padding: 4px 2px 2px 2px;
+    align-items: center;
+    border-width: 2px;
+    border-color: rgba(0, 0, 0, 0);
+    border-radius: 6px;
+    background-color: rgb(40, 44, 51);
+}
+.hm-tile:hover { background-color: rgb(54, 59, 68); }
+.hm-tile--active, .hm-tile--active:hover { border-color: rgb(224, 123, 42); background-color: rgb(58, 48, 40); }
+.hm-thumb { width: 70px; height: 70px; border-radius: 4px; }
+.hm-tile-label { font-size: 10px; white-space: normal; -unity-text-align: middle-center; color: rgb(210, 215, 222); margin-top: 3px; }
 .hm-walk {
     position: absolute;
-    left: 10px;
-    top: 10px;
-    padding: 8px;
-    border-radius: 6px;
-    background-color: rgba(22, 24, 28, 0.85);
-    color: rgb(232, 232, 232);
+    left: 12px;
+    top: 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background-color: rgba(26, 28, 33, 0.88);
+    color: rgb(230, 232, 236);
+    font-size: 12px;
+}
+.hm-measure {
+    position: absolute;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background-color: rgba(26, 28, 33, 0.9);
+    color: rgb(255, 255, 255);
+    font-size: 12px;
+    -unity-font-style: bold;
+    translate: -50% -50%;
 }

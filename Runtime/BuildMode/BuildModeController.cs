@@ -21,6 +21,14 @@ namespace Handyman
         public override int GetHashCode() => HashCode.Combine(Kind, Id);
     }
 
+    // A dimension to show beside the layout, at a world position.
+    public readonly struct Measurement
+    {
+        public readonly Vector3 World;
+        public readonly string Text;
+        public Measurement(Vector3 world, string text) { World = world; Text = text; }
+    }
+
     // Build mode: turns pointer and keyboard input into layout commands on a LayoutView. It never touches
     // your player or camera; listen to Entered and Exited to switch them.
     [DisallowMultipleComponent]
@@ -46,6 +54,8 @@ namespace Handyman
         public Placeable ActivePlaceable { get; private set; }
         public string Message { get; private set; } = "";
         public Func<Vector2, bool> IsPointerOverUI = _ => false;
+        public IReadOnlyList<Measurement> Measurements => measurements;
+        public Camera ViewCamera => Cam;
 
         public event Action Entered, Exited, StateChanged;
 
@@ -55,6 +65,13 @@ namespace Handyman
         Camera Cam => viewCamera ? viewCamera : (buildCamera ? buildCamera.Camera : Camera.main);
 
         Vector2? drawStart;
+        Vector2 drawEnd;
+        readonly List<Measurement> measurements = new();
+        const float GridRadius = 12;
+        MeshRenderer gridRenderer;
+        Mesh gridMesh;
+        Vector2 gridCenter = new(float.NaN, 0);
+        float gridStep;
         float placeRotation;
         enum Drag { None, Node, Wall, Opening, Object }
         Drag drag; bool dragMoved; Vector2 dragOrigin, dragOffset; Vector2 pressScreen; LayoutCommand dragCommand;
@@ -81,6 +98,12 @@ namespace Handyman
             if (view) view.Rebuilt -= OnRebuilt;
         }
 
+        void OnDestroy()
+        {
+            if (gridMesh) Destroy(gridMesh);
+            if (gridRenderer) Destroy(gridRenderer.sharedMaterial);
+        }
+
         // ---------- modes ----------
 
         public void Enter()
@@ -104,6 +127,8 @@ namespace Handyman
             EndDrag();
             ClearPreview();
             if (buildCamera) buildCamera.enabled = false;
+            measurements.Clear();
+            if (gridRenderer) gridRenderer.enabled = false;
             OnRebuilt();
             Exited?.Invoke();
             Changed();
@@ -166,6 +191,8 @@ namespace Handyman
             if (buildCamera) buildCamera.Tick(input, !overUI, Selection.IsNone, Time.deltaTime);
             Keys();
             Pointer(screen, overUI);
+            Measure();
+            UpdateGrid();
         }
 
         void Changed() => StateChanged?.Invoke();
@@ -442,6 +469,7 @@ namespace Handyman
             if (input.Pressed("Orbit") && drawStart != null) { drawStart = null; ClearPreview(); return; }
             if (overUI) { ClearPreview(); return; }
             Vector2 p = SnapPoint(ground, drawStart, free, null);
+            drawEnd = p;
             var style = view.DefaultStyle;
             float thickness = style ? style.thickness : 0.2f, height = style ? style.height : 2.7f;
 
@@ -523,6 +551,83 @@ namespace Handyman
             if (best.o == null || Vector2.Distance(best.at, p) > doorReach) return false;
             view.ToggleDoor(best.o.Id);
             return true;
+        }
+
+        // ---------- grid and measurements ----------
+
+        void Measure()
+        {
+            measurements.Clear();
+            if (Tool == BuildTool.Wall && drawStart != null)
+            {
+                Vector2 d = drawEnd - drawStart.Value;
+                if (d.magnitude < Layout.MinWallLength) return;
+                float angle = Mathf.Repeat(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, 360);
+                float top = view.DefaultStyle ? view.DefaultStyle.height : 2.7f;
+                AddMeasurement((drawStart.Value + drawEnd) / 2, top + 0.2f, $"{d.magnitude:0.00} m" + (input.Held("Fine") ? $" · {angle:0}°" : ""));
+                return;
+            }
+            IEnumerable<Wall> walls = Enumerable.Empty<Wall>();
+            if (Selection.Kind == SelectionKind.Node && Layout.Nodes.FirstOrDefault(n => n.Id == Selection.Id) is { } node)
+                walls = Layout.WallsAt(node);
+            else if (Selection.Kind == SelectionKind.Wall && Layout.Walls.FirstOrDefault(w => w.Id == Selection.Id) is { } wall)
+                walls = Layout.WallsAt(wall.Start).Concat(Layout.WallsAt(wall.End)).Distinct();
+            foreach (var w in walls) AddMeasurement((w.Start.Position + w.End.Position) / 2, w.Height + 0.2f, $"{w.Length:0.00} m");
+        }
+
+        void AddMeasurement(Vector2 at, float height, string text) =>
+            measurements.Add(new Measurement(view.transform.TransformPoint(new Vector3(at.x, height, at.y)), text));
+
+        // A fading line grid on the layout's floor, centred on what the camera looks at.
+        void UpdateGrid()
+        {
+            if (!gridRenderer)
+            {
+                var go = new GameObject("Build Grid");
+                go.transform.SetParent(view.transform, false);
+                gridMesh = new Mesh { name = "Build Grid" };
+                go.AddComponent<MeshFilter>().sharedMesh = gridMesh;
+                gridRenderer = go.AddComponent<MeshRenderer>();
+                gridRenderer.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+                gridRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            gridRenderer.enabled = true;
+
+            var t = Cam.transform;
+            Vector3 ro = view.transform.InverseTransformPoint(t.position), rd = view.transform.InverseTransformDirection(t.forward);
+            Vector2 focus = rd.y < -0.05f ? XZ(ro + rd * (-ro.y / rd.y)) : XZ(ro);
+            Vector2 center = new(Mathf.Round(focus.x), Mathf.Round(focus.y));
+            if (center == gridCenter && gridStep == grid) return;
+            gridCenter = center; gridStep = grid;
+
+            var verts = new List<Vector3>();
+            var colors = new List<Color>();
+            int n = Mathf.CeilToInt(GridRadius / grid);
+            for (int i = -n; i <= n; i++)
+            {
+                float o = i * grid;
+                float alpha = Mathf.Abs(o - Mathf.Round(o)) < 1e-4f ? 0.22f : 0.1f;
+                for (int j = -n; j < n; j++)
+                {
+                    float a = j * grid, b = a + grid;
+                    Line(new Vector2(o, a), new Vector2(o, b));
+                    Line(new Vector2(a, o), new Vector2(b, o));
+                }
+                void Line(Vector2 p, Vector2 q)
+                {
+                    foreach (var v in new[] { p, q })
+                    {
+                        verts.Add(new Vector3(center.x + v.x, 0.01f, center.y + v.y));
+                        float f = Mathf.Clamp01(1 - v.sqrMagnitude / (GridRadius * GridRadius));
+                        colors.Add(new Color(1, 1, 1, alpha * f));
+                    }
+                }
+            }
+            gridMesh.Clear();
+            gridMesh.indexFormat = verts.Count > 65535 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+            gridMesh.SetVertices(verts);
+            gridMesh.SetColors(colors);
+            gridMesh.SetIndices(Enumerable.Range(0, verts.Count).ToArray(), MeshTopology.Lines, 0);
         }
 
         // ---------- handles and highlight ----------

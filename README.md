@@ -94,7 +94,7 @@ Default controls (rebind by assigning your own InputActionAsset with the action 
 | Undo | Cmd/Ctrl+Z, add Shift to redo |
 | Camera | right-drag or Alt+drag orbit · scroll zoom · Shift+scroll, WASD or middle-drag pan · Q/E rotate · R/F zoom |
 
-Dragging and hovering show a live preview (`LayoutHistory.Preview`) and record one undo step on release. Restyle the panel with your own style sheet; its classes start with `hm-`.
+Dragging and hovering show a live preview (`LayoutHistory.Preview`) and record one undo step on release. A fading grid marks the snap spacing on the floor, and wall lengths float beside the wall being drawn and the selected wall or node (`BuildModeController.Measurements`, with the angle while Shift is held). The panel scales with screen size. Restyle the panel with your own style sheet; its classes start with `hm-`.
 
 ## Roadmap
 
