@@ -668,7 +668,7 @@ namespace Handyman
                     Tint(t.GetComponent<Renderer>(), sel ? highlight : handleColor);
                 }
             }
-            if (Selection.Kind is SelectionKind.Wall or SelectionKind.Opening or SelectionKind.PlacedObject)
+            if (Active && Selection.Kind is SelectionKind.Wall or SelectionKind.Opening or SelectionKind.PlacedObject)
                 foreach (var el in view.GetComponentsInChildren<LayoutElement>())
                     if (el.Id == Selection.Id)
                         foreach (var r in Selection.Kind == SelectionKind.Wall ? el.GetComponents<Renderer>() : el.GetComponentsInChildren<Renderer>())

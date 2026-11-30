@@ -6,7 +6,7 @@ Open **Furnished House.unity** and press Play. Requires the Universal Render Pip
 
 - **Tab** switches between walking and Build mode.
 - **Walking:** WASD or arrows; right-drag turns the camera; **T** opens or closes the nearest door.
-- **Build mode:** see the panel on the left, or the package README for every control.
+- **Build mode:** see the panel on the left, or the [controls reference](https://github.com/mertdogar/unity-handyman/blob/main/Documentation~/reference.md#build-mode-controls).
 - **F5** saves the layout to `Application.persistentDataPath/handyman-layout.json`; **F9** loads it.
 
 ## Art bible

@@ -1,7 +1,7 @@
 {
   "name": "com.mertdogar.handyman",
   "version": "0.1.0",
-  "displayName": "Handyman \u2014 Procedural Building",
+  "displayName": "Handyman — Procedural Building",
   "description": "Procedural building at runtime: draw connected walls, cut windows and doors, and place furniture, plants and other objects from a catalog.",
   "unity": "6000.0",
   "license": "MIT",
@@ -9,6 +9,9 @@
     "name": "Mert Dogar",
     "url": "https://github.com/mertdogar"
   },
+  "documentationUrl": "https://github.com/mertdogar/unity-handyman/blob/main/Documentation~/getting-started.md",
+  "changelogUrl": "https://github.com/mertdogar/unity-handyman/blob/main/CHANGELOG.md",
+  "licensesUrl": "https://github.com/mertdogar/unity-handyman/blob/main/LICENSE",
   "repository": {
     "type": "git",
     "url": "https://github.com/mertdogar/unity-handyman.git"

@@ -314,6 +314,19 @@ namespace Handyman.Tests
         }
 
         [Test]
+        public void LoadingASaveWithAnUnknownPlaceableKeepsTheCurrentLayout()
+        {
+            var keep = H.Execute(new PlaceObject("sofa", Vector2.one)).ObjectId;
+            var instance = view.GetInstance(keep);
+            var other = new LayoutHistory();
+            other.Execute(new PlaceObject("piano", Vector2.zero));
+            var e = Assert.Throws<LayoutException>(() => view.Load(LayoutJson.ToJson(other.Layout)));
+            StringAssert.Contains("piano", e.Message);
+            Assert.AreSame(instance, view.GetInstance(keep), "the current layout is still showing");
+            Assert.AreEqual(keep, view.Layout.Objects.Single().Id);
+        }
+
+        [Test]
         public void WallsWithAnUnknownStyleAreReported()
         {
             Assert.Throws<LayoutException>(() => H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f, "marble")));

@@ -1,0 +1,255 @@
+# Reference
+
+Exact names, defaults and formats. Every type is in the `Handyman` namespace. For how the pieces fit, see [Concepts](concepts.md).
+
+- [Commands](#commands)
+- [LayoutHistory](#layouthistory)
+- [Layout model](#layout-model)
+- [LayoutView](#layoutview)
+- [Assets: WallStyle and Catalog](#assets-wallstyle-and-catalog)
+- [BuildModeController](#buildmodecontroller)
+- [Build mode controls](#build-mode-controls)
+- [Build mode UI](#build-mode-ui)
+- [JSON formats](#json-formats)
+
+---
+
+## Commands
+
+Run them with `history.Execute(command)`; `Execute` returns the command, so read result ids from it. A command that breaks a layout rule or a game rule throws `LayoutException` and changes nothing. Distances are metres; angles are degrees.
+
+| Command | Does | Result |
+|---|---|---|
+| `AddWall(Vector2 from, Vector2 to, float thickness, float height, string styleId = null)` | Adds a wall. An end on an existing node joins it; an end on a wall splits it into a T junction. | `WallId` |
+| `MoveNode(string nodeId, Vector2 to, bool connect = true)` | Moves a node and the wall ends on it. With `connect`, landing on another node merges into it and landing on a wall makes a T junction. | `ResultNodeId` (the merged node, if any) |
+| `MoveWall(string wallId, Vector2 delta)` | Moves both of a wall's nodes, and the ends of walls connected to them. | |
+| `SetWall(string wallId, float thickness, float height, string styleId = null)` | Sets size and style. A `null` style means the view's default. | |
+| `RemoveWall(string wallId)` | Removes a wall, its openings, and nodes left with no walls. | |
+| `RemoveNode(string nodeId)` | Removes every wall on a node. | |
+| `AddOpening(string wallId, OpeningKind kind, OpeningShape shape)` | Cuts a `Window` or `Door` into a wall. It must fit within the wall's length and height and not overlap another opening. | `OpeningId` |
+| `SetOpening(string openingId, OpeningShape shape)` | Changes an opening's position, size, sill or hinge. | |
+| `RemoveOpening(string openingId)` | Removes an opening. | |
+| `PlaceObject(string placeableId, Vector2 position, float rotation = 0, Vector3? scale = null, float elevation = 0)` | Places a catalog item. Scale defaults to `(1, 1, 1)`. | `ObjectId` |
+| `SetObjectTransform(string objectId, Vector2 position, float rotation, Vector3 scale, float elevation)` | Moves, turns, scales or raises a placed object. | |
+| `RemoveObject(string objectId)` | Removes a placed object. | |
+| `SetData(string elementId, string key, string value)` | Sets game data on a wall, opening or placed object. A `null` or empty value removes the key. | |
+
+`OpeningShape` fields: `Offset` (from the wall's start to the opening's near edge), `Width`, `Height`, `Sill` (windows: bottom edge above the floor; doors are always at 0), `HingeAtEnd` (doors: hinge on the far side), `SwingFlipped` (doors: open to the other side).
+
+Built-in limits: a wall is at least `Layout.MinWallLength` (0.05 m) long, with positive thickness and height; scale is positive on every axis.
+
+## LayoutHistory
+
+| Member | |
+|---|---|
+| `LayoutHistory(Layout start = null)` | A history starting from a copy of `start`, or an empty layout |
+| `Layout Layout` | The layout showing now, including a preview |
+| `Layout Committed` | The layout without any preview |
+| `T Execute<T>(T command)` | Applies, checks and records a command |
+| `T Preview<T>(T command)` | Shows a command applied to the committed layout, without recording it. Replaces the previous preview. |
+| `void CancelPreview()` | Ends the preview |
+| `bool IsPreviewing` | |
+| `void Undo()`, `void Redo()` | Ends any preview first |
+| `bool CanUndo`, `bool CanRedo` | |
+| `IEnumerable<LayoutCommand> Applied` | Commands since the start, up to the current undo point |
+| `List<LayoutRule> Rules` | Game rules, checked on `Execute` and `Preview` (never on undo or redo) |
+| `event Action Changed` | After every execute, preview, undo and redo |
+| `event Action<LayoutCommand> Executed` | After each new recorded edit only |
+
+`delegate string LayoutRule(LayoutCommand command, Layout before, Layout after)`: return `null` to allow, or the reason to refuse. Don't modify the layouts.
+
+## Layout model
+
+Read-only to your code; change it with commands.
+
+| Type | Members |
+|---|---|
+| `Layout` | `Nodes`, `Walls`, `Objects`; `GetNode(id)`, `GetWall(id)`, `GetObject(id)`, `GetOpening(id, out Wall wall)` (throw `LayoutException` if missing); `WallsAt(node)`; `FindNode(point, radius)`; `FindWallInterior(point, margin, out along)`; `Clone()`; constants `Epsilon` (1 mm), `MinWallLength` |
+| `Node` | `Id`, `Position` |
+| `Wall` | `Id`, `Start`, `End` (nodes), `Thickness`, `Height`, `StyleId`, `Openings`, `Data`; `Length`, `Direction`, `PointAt(along)`, `Along(point)`, `Across(point)`, `Touches(node)` |
+| `Opening` | `Id`, `Kind` (`Window`, `Door`), `Shape`, `Bottom`, `Data` |
+| `PlacedObject` | `Id`, `PlaceableId`, `Position`, `Elevation`, `Rotation` (yaw), `Scale` (per axis, multiplies the prefab's scale), `Data` |
+| `LayoutGeometry` | `EndExtension(layout, wall, end)`, `Fits(wall, kind, shape)`, `SolidPieces(layout, wall)` (the wall's solid rectangles around its openings) |
+
+`Data` is an `IReadOnlyDictionary<string, string>` of game data.
+
+## LayoutView
+
+Add it to the GameObject whose local floor plane holds the building.
+
+| Member | |
+|---|---|
+| **Default Style**, **Styles**, **Catalog** | Inspector fields; also `DefaultStyle`, `Styles`, `Catalog` properties (setting one rebuilds) |
+| `LayoutHistory History` | The history it shows; created empty on first use |
+| `Layout Layout` | `History.Layout` |
+| `void Use(LayoutHistory history)` | Shows another history |
+| `string Save(bool pretty = true)` | The layout as JSON |
+| `void Load(string json)` | Replaces the layout and starts a fresh history. Throws `LayoutException` for a broken file, or one using a style or placeable this view doesn't have, and keeps the current layout. |
+| `GameObject GetInstance(string id)` | The GameObject showing a wall, opening or placed object, or `null` |
+| `void Rebuild()` | Rebuilds everything (after changing a style's materials or models) |
+| `WallStyle StyleFor(Wall wall)` | The style a wall uses |
+| `OpenDoor(id)`, `CloseDoor(id)`, `ToggleDoor(id)`, `GetDoorState(id)` | Doors take `DoorSeconds` (0.25 s) to swing. `DoorState`: `Closed`, `Opening`, `Open`, `Closing`. |
+| `event Action<LayoutElement> Spawned` | A wall, opening or placed object was built |
+| `event Action<LayoutElement> Despawning` | One is about to be destroyed |
+| `event Action Rebuilt` | The scene matches the layout again |
+| `event Action<string, DoorState> DoorStateChanged` | A door changed state |
+
+`LayoutElement` (on every built GameObject): `Kind` (`Wall`, `Opening`, `PlacedObject`) and `Id`.
+
+## Assets: WallStyle and Catalog
+
+**Wall Style** (Create → Handyman → Wall Style)
+
+| Field | Default | |
+|---|---|---|
+| Id | `default` | What walls store; unique among a view's styles |
+| Wall, Glass, Sill, Door | none | Materials; empty uses the pipeline's default |
+| Thickness, Height | 0.2, 2.7 | For newly drawn walls |
+| Window Prefab | none | Replaces glass and sill; stretched to fill each window |
+| Door Prefab | none | The leaf that swings, hinged on its −X side |
+| Door Frame Prefab | none | Stays in each doorway |
+
+**Catalog** (Create → Handyman → Catalog): a list of **Placeables**, plus `Find(id)`.
+
+| Placeable field | |
+|---|---|
+| Id | What placed objects store; keep it stable |
+| Display Name, Category | Shown in the panel; empty category is "Other" |
+| Prefab | Origin at floor level, centre of the footprint |
+| Size | Footprint width, height, depth in metres |
+| Against Wall | Its back (−Z) snaps flush to the nearest wall |
+| Thumbnail | Optional `Texture2D` for the panel |
+
+`Placement.Place(layout, placeable, point, rotation, scale, grid, free)` returns the snapped `(position, rotation)` Build mode would use.
+
+## BuildModeController
+
+Add it next to the `LayoutView`.
+
+| Inspector field | Default | |
+|---|---|---|
+| View | same GameObject | |
+| View Camera | `Camera.main` | Used for pointer rays |
+| Build Camera | none | Optional orbit camera, enabled only in Build mode |
+| Actions | built-in defaults | Your `InputActionAsset` (see [controls](#build-mode-controls)) |
+| Walker | none | Your player; Build mode opens over it, and T opens the nearest door to it |
+| Start In Build Mode | on | |
+| Grid, Fine Step, Object Grid | 0.5, 0.1, 0.25 | Snap spacing (m) for walls, fine nudges and objects |
+| Node Snap Radius, Door Reach | 0.35, 2.5 | |
+| Highlight, Handle Color | orange, blue | Selection and node-handle colours |
+| Show Grid, Grid Color, Grid Radius | on, white 22 %, 12 | The floor grid; alpha sets the 1 m lines |
+| Joined Wall Message | "Joined an existing wall; chain ended." | |
+
+| Member | |
+|---|---|
+| `Enter()`, `Exit()`, `bool Active` | Switch modes; raise `Entered` / `Exited` |
+| `SetTool(BuildTool)`, `BuildTool Tool` | `Select`, `Wall`, `Window`, `Door`, `Object` |
+| `SetActivePlaceable(Placeable)`, `Placeable ActivePlaceable` | Picks the Object tool's item |
+| `Select(Selection)`, `Selection Selection` | `Selection` has `Kind` (`None`, `Wall`, `Opening`, `Node`, `PlacedObject`) and `Id` |
+| `Undo()`, `Redo()`, `DeleteSelection()` | |
+| `ToggleNearestDoor(Vector3 worldPosition)` | Within Door Reach |
+| `string Message` | The last refusal or notice, for the panel |
+| `IReadOnlyList<Measurement> Measurements` | Lengths to show: `World` position, `Length`, `Angle` (NaN unless Shift is held while drawing) |
+| `Camera ViewCamera`, `LayoutView View` | |
+| `Func<Vector2, bool> IsPointerOverUI` | Set it so clicks on your UI don't build |
+| `event Action Entered, Exited, StateChanged` | `StateChanged`: tool, selection, message or mode changed |
+
+`BuildCamera` (optional, on a camera): `focus`, `yaw` (30), `pitch` (55), `distance` (16), `minDistance`/`maxDistance` (3/80), `minPitch`/`maxPitch` (10/89), `orbitDegreesPerPixel`, `keyDegreesPerSecond`; `Apply()` positions the camera.
+
+## Build mode controls
+
+The default bindings. Rebind with your own `InputActionAsset` containing every action in `BuildInput.Names` (action names in brackets).
+
+| | Mouse and trackpad | Keyboard |
+|---|---|---|
+| **Switch Walk/Build** | | Tab `[ToggleBuildMode]` |
+| **Tools** | panel buttons | 1 Select · 2 Wall · 3 Window · 4 Door · 5 Object `[Tool1–5]` |
+| **Draw walls** | click each corner; right-click stops | Shift: any angle `[Fine]` · Esc stops `[Cancel]` |
+| **Select / move** | click; drag; drop a node on a node or wall to connect | arrows move (Shift: 0.1 m) `[NudgeUp/Down/Left/Right]` |
+| **Wall size** | | +/− height `[Grow/Shrink]` · [ ] thickness `[Narrower/Wider]` |
+| **Opening** | drag along the wall | ←/→ slide · ↑/↓ sill or height · +/− height · [ ] width · T open/close · H hinge side · J swing `[ToggleDoor, FlipHinge, FlipSwing]` |
+| **Object** | drag; Shift places freely | Z/X rotate 45° (Shift 15°) `[RotateLeft/Right]` · +/− scale · PgUp/PgDn raise `[Raise/Lower]` · Cmd/Ctrl+D duplicate `[Duplicate]` |
+| **Delete** | panel button | Delete or Backspace `[Delete]` |
+| **Undo / redo** | panel buttons | Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z `[Undo]` |
+| **Camera** | right-drag or Alt+drag orbit `[Orbit, Alt]`; scroll zoom; Shift+scroll or middle-drag pan `[Scroll, Pan]` | WASD pan `[Move]` · arrows pan when nothing is selected · Q/E rotate `[Rotate]` · R/F zoom `[Zoom]` |
+| **Walk mode** | | T opens or closes the nearest door |
+
+Other actions: `Point`, `PointerDelta`, `Click`, `Command` (Ctrl, ⌘).
+
+## Build mode UI
+
+**BuildModePanel** (needs a `UIDocument`; creates Panel Settings if it has none)
+
+| | |
+|---|---|
+| Style Sheet | Added after Handyman's own; only the rules you change |
+| Replace Default Style | Leave Handyman's sheet out |
+| Text | A `BuildModeText` with every word shown |
+| `Rebuild()` | Builds again after changing `Text` or style sheets |
+| `static StyleSheet DefaultStyleSheet` | Handyman's sheet, for your own panels |
+| `bool IsPointerOverUI(Vector2 screen)` | Wired to the controller automatically |
+
+**Reusable elements** (UI Toolkit; they refresh themselves while attached): `new CatalogGrid(controller, text = null)` and `new MeasurementLabels(controller, text = null)`.
+
+**`BuildModeText`** (templates use `string.Format` placeholders):
+
+| Fields | |
+|---|---|
+| `title`, `walkHint`, `walkAround`, `tools[5]`, `toolKey`, `undo`, `redo`, `delete`, `openClose` | Buttons and labels |
+| `noCatalog`, `otherCategory`, `snapsAgainstWalls` | Catalog |
+| `wall` {length, height, thickness}, `node` {x, y, wall count}, `door` {state, width, height}, `window` {width, height, sill}, `placedObject` {name, rotation, scale, elevation}, `summary` {walls, openings, objects} | Selection text |
+| `uniformScale`, `axisScale`, `doorStates[4]`, `oneWall`/`manyWalls`, `oneOpening`/`manyOpenings`, `oneObject`/`manyObjects` | Parts of the above |
+| `selectHelp`, `wallHelp`, `windowHelp`, `doorHelp`, `objectHelp`, `cameraHelp` | Help |
+| `length` {metres}, `lengthAndAngle` {metres, degrees} | Measurement labels |
+
+Methods for custom UIs: `Selection(controller)`, `Help(tool)`, `Tool(tool)`, `Measure(measurement)`, `Name(placeable)`.
+
+**USS classes**
+
+| Class | Element |
+|---|---|
+| `hm-panel`, `hm-title`, `hm-mode` | The panel, its title, the Walk button |
+| `hm-row`, `hm-button`, `hm-button--active` | Button rows, buttons, the current tool |
+| `hm-scroll`, `hm-label`, `hm-message`, `hm-help` | Scrolling area, selection text, refusals, help |
+| `hm-catalog`, `hm-category`, `hm-grid`, `hm-tile`, `hm-tile--active`, `hm-thumb`, `hm-tile-label` | Catalog |
+| `hm-walk` | The Walk-mode hint |
+| `hm-measures`, `hm-measure` | Length labels layer and each label |
+
+## JSON formats
+
+**Layout** (`view.Save()`, `LayoutJson.ToJson`), version 3. Versions 1 and 2 still load. Positions: `x`, and `y` for the scene's Z axis.
+
+```json
+{
+  "version": 3,
+  "nextId": 12,
+  "nodes": [ { "id": "node-1", "x": 0.0, "y": 0.0 }, { "id": "node-2", "x": 6.0, "y": 0.0 } ],
+  "walls": [ {
+    "id": "wall-3", "start": "node-1", "end": "node-2", "style": "", "thickness": 0.2, "height": 2.7,
+    "openings": [ { "id": "door-4", "kind": "door", "offset": 2.5, "width": 0.9, "height": 2.1, "sill": 0.0,
+                    "hingeAtEnd": false, "swingFlipped": false, "data": [] } ],
+    "data": [ { "key": "paint", "value": "#7FA37A" } ]
+  } ],
+  "objects": [ { "id": "object-5", "placeable": "sofa", "x": 3.0, "y": 2.0, "elevation": 0.0, "rotation": 180.0,
+                 "scale": { "x": 1.0, "y": 1.0, "z": 1.0 }, "data": [ { "key": "owner", "value": "ada" } ] } ]
+}
+```
+
+Loading refuses: other versions, malformed JSON, missing or duplicate ids, references to missing nodes, nodes with no walls, duplicate walls between the same nodes, openings that don't fit, unknown opening kinds, invalid scale or elevation, and repeated data keys.
+
+**Command** (`LayoutCommandJson.ToJson(command)`), version 1: one object with `version`, `type` and that command's fields. Unity's JSON writer also writes the other fields with empty values, so a command is about 450 characters.
+
+| `type` | Fields used |
+|---|---|
+| `addWall` | `from`, `to`, `thickness`, `height`, `style` |
+| `moveNode` | `node`, `to`, `connect` |
+| `moveWall` | `wall`, `delta` |
+| `setWall` | `wall`, `thickness`, `height`, `style` |
+| `removeWall` / `removeNode` | `wall` / `node` |
+| `addOpening` | `wall`, `kind`, `shape` {`offset`, `width`, `height`, `sill`, `hingeAtEnd`, `swingFlipped`} |
+| `setOpening` / `removeOpening` | `opening`, `shape` / `opening` |
+| `placeObject` | `placeable`, `position`, `rotation`, `scale`, `elevation` |
+| `setObjectTransform` / `removeObject` | `object`, `position`, `rotation`, `scale`, `elevation` / `object` |
+| `setData` | `element`, `key`, `value` |
+
+A list (`LayoutCommandJson.ToJson(commands)`, read with `FromJsonList`) is `{ "version": 1, "commands": [ … ] }`.

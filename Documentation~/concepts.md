@@ -1,0 +1,135 @@
+# Concepts
+
+How Handyman is put together, and why. Read this when you want to understand what happens behind a click, or before extending the package. For steps, see [Getting started](getting-started.md); for exact names, see the [Reference](reference.md).
+
+## Three layers
+
+Handyman is three assemblies. Each one depends only on the ones below it, so you can use as much or as little as you need.
+
+```mermaid
+flowchart TB
+    subgraph BuildMode["Handyman.BuildMode — the editor players use"]
+        BMC["BuildModeController<br/>tools, selection, previews"]
+        Panel["BuildModePanel<br/>CatalogGrid, MeasurementLabels"]
+        Cam["BuildCamera"]
+        Input["BuildInput<br/>(Input System actions)"]
+    end
+    subgraph Building["Handyman.Building — the layout in the scene"]
+        View["LayoutView<br/>meshes, colliders, doors, placed prefabs"]
+        Assets["WallStyle, Catalog"]
+    end
+    subgraph Core["Handyman.Core — the model (no Unity scene objects)"]
+        History["LayoutHistory<br/>commands, undo, rules"]
+        Layout["Layout<br/>nodes, walls, openings, placed objects"]
+        Json["LayoutJson, LayoutCommandJson"]
+    end
+    BuildMode --> Building --> Core
+```
+
+| Use | When you want |
+|---|---|
+| **Core** alone | a building model on a server, in tests or in a non-visual tool |
+| **Core + Building** | to show layouts in a scene and edit them from your own code or tools |
+| **all three** | players to build, with the ready-made tools, panel and camera |
+
+## The layout
+
+A **layout** is everything one player has built in one place, and it's what gets saved.
+
+```mermaid
+flowchart LR
+    N1((node)) --- W1[wall] --- N2((node)) --- W2[wall] --- N3((node))
+    W1 -.owns.-> O1[window]
+    W2 -.owns.-> O2[door]
+    P[placed object] -.refers to.-> C[(placeable in catalog)]
+```
+
+- A **node** is a point on the floor. A **wall** is a straight segment between two nodes, with its own thickness, height and optional style. Walls that share a node are connected.
+- An **opening** (a window or a door) is a hole owned by one wall. It's described by its offset along the wall, width, height and, for windows, sill height. Removing the wall removes its openings.
+- A **placed object** is one instance of a catalog **placeable**, with a floor position, elevation, yaw rotation and per-axis scale.
+- Walls, openings and placed objects can carry [game data](integration-patterns.md#store-your-own-data-on-walls-and-objects): your own string values.
+
+Positions are metres on the `LayoutView`'s local floor plane: layout `x` is the view's X axis, and layout `y` is its Z axis. Move or rotate the view's GameObject to place the whole building.
+
+### Junctions
+
+Where walls meet, Handyman decides the geometry so corners close cleanly:
+
+- **An end that lands on an existing node joins it.** Two walls meeting at an angle make an L corner.
+- **An end that lands in the middle of a wall splits that wall** at a new node, making a T junction. Each of the split wall's openings stays with the half it's on, and its game data is copied to both halves.
+- **At a corner, each wall end extends** by half the thickness of the wall it meets, so the outside corner is filled without overlapping meshes.
+
+Walls can run at any angle. Build mode keeps new walls on the grid and straight along it unless you hold Shift.
+
+## Edits are commands
+
+The layout can't be changed directly. Every change is a **command** (`AddWall`, `MoveNode`, `PlaceObject`, `SetData`…) executed on a `LayoutHistory`. This is the package's central decision ([ADR 0001](adr/0001-layout-edits-are-commands.md)), and nearly every feature depends on it:
+
+```mermaid
+sequenceDiagram
+    participant P as Player / your code
+    participant H as LayoutHistory
+    participant R as Rules
+    participant V as LayoutView
+    P->>H: Execute(new PlaceObject("sofa", …))
+    H->>H: apply to the layout
+    H->>H: check layout rules (fits? connected? valid?)
+    H->>R: check game rules (command, before, after)
+    alt refused
+        R-->>H: "You can't afford that"
+        H-->>P: throw LayoutException, layout unchanged
+    else allowed
+        H->>H: record the command (undo point)
+        H->>V: Changed
+        V->>V: sync: rebuild changed walls, move objects
+        V-->>P: Spawned / Despawning, then Rebuilt
+        H-->>P: Executed(command)
+    end
+```
+
+That one path gives you:
+
+- **Undo and redo.** The history keeps the list of commands. Undo replays all but the last one from the starting layout, so there's no hand-written "reverse" for each kind of edit to get wrong.
+- **All-or-nothing edits.** A command that breaks a rule throws `LayoutException` and the layout stays as it was.
+- **Game rules.** Your rules see every edit before it's recorded.
+- **Saves and sync.** Commands are deterministic: the same commands in the same order on the same layout give the same layout, ids included. That's why they can be sent to other players or logged with `LayoutCommandJson`.
+
+### Previews
+
+While a player drags or hovers, Build mode shows the result without recording it. `LayoutHistory.Preview(command)` applies a command to a copy of the committed layout and shows that. The next preview replaces it, and `Execute`, `Undo`, `Redo` or `CancelPreview` ends it. A drag therefore records exactly one undo step, on release. `history.Layout` is what's showing; `history.Committed` is the layout without the preview.
+
+### Ids
+
+Commands create ids from a counter in the layout (`wall-3`, `door-4`, `object-12`). Because undo replays commands from the start, the counter rewinds too, and the next new element can reuse an id an undone one had. Loading a file sets the counter past every id in it, so new ids never collide with loaded ones.
+
+## The view keeps the scene in sync
+
+`LayoutView` listens to its history and makes the scene match the layout after every change:
+
+- **Walls** become one mesh each, with a box collider per solid piece (the parts around the openings). A wall is rebuilt only when its ends, size, style, openings or a junction at either end changes.
+- **Windows** are glass and a sill (or your window model), with a collider that always blocks.
+- **Doors** are a leaf on a hinge (or your models). Each door has a trigger collider for picking and a blocking collider that turns off only once the door is fully open.
+- **Placed objects** are your prefabs. Moving, turning, scaling or raising one only updates its transform, so components and state on it survive.
+
+Every built GameObject has a `LayoutElement` with its kind and id, so a raycast can tell what it hit. `Spawned` and `Despawning` report elements as they're built and destroyed, and `Rebuilt` fires once the scene matches.
+
+Door state (open, closed, swinging) belongs to the view, not the layout. It isn't saved or undone, and it survives unrelated edits.
+
+## Build mode and Walk mode
+
+**Build mode** is when the player edits the layout. **Walk mode** is when they move through it as a character. `BuildModeController` switches between them (Tab by default) and raises `Entered` and `Exited`. It never touches your player or camera, so you decide what changes.
+
+In Build mode the controller reads input through Input System actions and turns it into commands:
+
+| Tool | Click does | Command |
+|---|---|---|
+| Select | picks a wall, opening, node or object; drag moves it | `MoveWall`, `MoveNode`, `SetOpening`, `SetObjectTransform` |
+| Wall | adds a corner | `AddWall` |
+| Window / Door | cuts an opening where you point | `AddOpening` |
+| Object | places the chosen placeable | `PlaceObject` |
+
+Keys edit the selection with the same commands (`SetWall`, `SetOpening`, `SetObjectTransform`, `RemoveWall`…). Since Build mode is only a command producer, your own tools, AI or network code can do anything it does.
+
+## Words used here
+
+These terms have exact meanings in Handyman (for example, a *placeable* is a catalog entry and a *placed object* is one in a layout). The [glossary](../GLOSSARY.md) defines them all.

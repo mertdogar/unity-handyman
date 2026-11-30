@@ -81,10 +81,13 @@ namespace Handyman
 
         public string Save(bool pretty = true) => LayoutJson.ToJson(Layout, pretty);
 
-        // Replaces the layout and starts a fresh undo history from it. Door states reset to closed.
+        // Replaces the layout and starts a fresh undo history from it. Door states reset to closed. A file this view
+        // can't show (an unknown style or placeable) throws LayoutException and leaves the current layout in place.
         public void Load(string json)
         {
             var layout = LayoutJson.FromJson(json);
+            foreach (var w in layout.Walls) StyleFor(w);
+            foreach (var o in layout.Objects) PlaceableFor(o);
             doors.Clear();
             Use(new LayoutHistory(layout));
         }
