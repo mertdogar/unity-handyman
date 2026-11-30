@@ -55,6 +55,16 @@ namespace Handyman
             Rebuild();
         }
 
+        public string Save(bool pretty = true) => LayoutJson.ToJson(Layout, pretty);
+
+        // Replaces the layout and starts a fresh undo history from it. Door states reset to closed.
+        public void Load(string json)
+        {
+            var layout = LayoutJson.FromJson(json);
+            doors.Clear();
+            Use(new LayoutHistory(layout));
+        }
+
         public WallStyle StyleFor(Wall w)
         {
             if (string.IsNullOrEmpty(w.StyleId) || (defaultStyle && defaultStyle.id == w.StyleId)) return defaultStyle;

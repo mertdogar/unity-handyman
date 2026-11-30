@@ -2,7 +2,7 @@
 
 Draw connected walls, cut windows and doors, and place furniture, plants and other objects at runtime in Unity.
 
-> Work in progress: Core and Building exist; save/load, the editor UI and the sample are next.
+> Work in progress: Core, Building and save/load exist; the editor UI and the sample are next.
 
 ## Install
 
@@ -52,11 +52,20 @@ view.OpenDoor(door);   // also CloseDoor, ToggleDoor, GetDoorState, DoorStateCha
 
 Every edit rebuilds the view. A closed door blocks passage until it is fully open and blocks again as soon as it starts closing; check the doorway is clear before closing it. Windows always block. Built GameObjects carry a `LayoutElement` (kind and id) so raycasts can tell what was hit.
 
+## Saving and loading
+
+```csharp
+string json = view.Save();      // or LayoutJson.ToJson(history.Layout)
+view.Load(json);                // replaces the layout and starts a fresh undo history
+```
+
+Where the JSON is stored (a file, PlayerPrefs, a server) is up to your game. Files carry `"version": 1`. Loading checks every reference and rule and throws `LayoutException` rather than repairing a broken file, and newly created ids never collide with loaded ones. Positions are metres on the floor plane: `x`, and `y` for the scene's Z axis.
+
 ## Roadmap
 
 1. ~~Core and tests~~ ✓
 2. ~~Building: walls in a scene from a layout~~ ✓
-3. Save and load (versioned JSON)
+3. ~~Save and load (versioned JSON)~~ ✓
 4. Editor UI: tools, input, panel, build camera
 5. "Furnished house" sample
 

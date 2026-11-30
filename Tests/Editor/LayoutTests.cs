@@ -20,8 +20,8 @@ namespace Handyman.Tests
         string Window(string wall, float offset, float sill, float width = 1f, float height = 1f) =>
             h.Execute(new AddOpening(wall, OpeningKind.Window, new OpeningShape { Offset = offset, Width = width, Height = height, Sill = sill })).OpeningId;
 
-        static string Describe(Layout l) =>
-            string.Join("|", l.Walls.Select(w => $"{w.Id}:{w.Start.Id}({w.Start.Position.x:0.##},{w.Start.Position.y:0.##})->{w.End.Id}({w.End.Position.x:0.##},{w.End.Position.y:0.##})[{string.Join(",", w.Openings.Select(o => $"{o.Id}@{o.Shape.Offset:0.##}"))}]"))
+        internal static string Describe(Layout l) =>
+            string.Join("|", l.Walls.Select(w => $"{w.Id}:{w.Start.Id}({w.Start.Position.x:0.##},{w.Start.Position.y:0.##})->{w.End.Id}({w.End.Position.x:0.##},{w.End.Position.y:0.##}) t{w.Thickness:0.###} h{w.Height:0.###} s{w.StyleId}[{string.Join(",", w.Openings.Select(o => $"{o.Id}:{o.Kind}@{o.Shape.Offset:0.##}w{o.Shape.Width:0.##}h{o.Shape.Height:0.##}s{o.Shape.Sill:0.##}{(o.Shape.HingeAtEnd ? "E" : "")}{(o.Shape.SwingFlipped ? "F" : "")}"))}]"))
             + "#" + string.Join("|", l.Objects.Select(o => $"{o.Id}:{o.PlaceableId}({o.Position.x:0.##},{o.Position.y:0.##})r{o.Rotation:0}s{o.Scale:0.##}"));
 
         // ---------- walls and junctions ----------

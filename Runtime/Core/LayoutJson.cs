@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace Handyman
+{
+    // Versioned JSON for layouts. Positions are metres on the floor plane: x, and y for the scene's Z axis.
+    // Loading checks every reference and rule and throws LayoutException instead of repairing anything.
+    public static class LayoutJson
+    {
+        public const int Version = 1;
+
+        [Serializable] class Doc { public int version; public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<ObjectDto> objects = new(); }
+        [Serializable] class NodeDto { public string id; public float x, y; }
+        [Serializable] class WallDto { public string id, start, end, style; public float thickness, height; public List<OpeningDto> openings = new(); }
+        [Serializable] class OpeningDto { public string id, kind; public float offset, width, height, sill; public bool hingeAtEnd, swingFlipped; }
+        [Serializable] class ObjectDto { public string id, placeable; public float x, y, rotation, scale; }
+        [Serializable] class VersionProbe { public int version; }
+
+        public static string ToJson(Layout layout, bool pretty = true)
+        {
+            var doc = new Doc
+            {
+                version = Version,
+                nextId = layout.nextId,
+                nodes = layout.Nodes.Select(n => new NodeDto { id = n.Id, x = n.Position.x, y = n.Position.y }).ToList(),
+                walls = layout.Walls.Select(w => new WallDto
+                {
+                    id = w.Id, start = w.Start.Id, end = w.End.Id, style = w.StyleId ?? "", thickness = w.Thickness, height = w.Height,
+                    openings = w.Openings.Select(o => new OpeningDto
+                    {
+                        id = o.Id, kind = o.Kind == OpeningKind.Door ? "door" : "window",
+                        offset = o.Shape.Offset, width = o.Shape.Width, height = o.Shape.Height, sill = o.Shape.Sill,
+                        hingeAtEnd = o.Shape.HingeAtEnd, swingFlipped = o.Shape.SwingFlipped,
+                    }).ToList(),
+                }).ToList(),
+                objects = layout.Objects.Select(o => new ObjectDto { id = o.Id, placeable = o.PlaceableId, x = o.Position.x, y = o.Position.y, rotation = o.Rotation, scale = o.Scale }).ToList(),
+            };
+            return JsonUtility.ToJson(doc, pretty);
+        }
+
+        public static Layout FromJson(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) throw new LayoutException("Layout JSON is empty");
+            int version;
+            try { version = JsonUtility.FromJson<VersionProbe>(json).version; }
+            catch (ArgumentException e) { throw new LayoutException($"Layout JSON is malformed: {e.Message}"); }
+            if (version != Version) throw new LayoutException($"Unsupported layout version {version} (this package reads version {Version})");
+            var doc = JsonUtility.FromJson<Doc>(json);
+
+            var layout = new Layout();
+            var ids = new HashSet<string>();
+            void Claim(string id, string what)
+            {
+                if (string.IsNullOrWhiteSpace(id)) throw new LayoutException($"A {what} has no id");
+                if (!ids.Add(id)) throw new LayoutException($"Duplicate id \"{id}\"");
+            }
+
+            var nodes = new Dictionary<string, Node>();
+            foreach (var n in doc.nodes)
+            {
+                Claim(n.id, "node");
+                var node = new Node(n.id, new Vector2(n.x, n.y));
+                nodes[n.id] = node;
+                layout.nodes.Add(node);
+            }
+            Node Ref(string id, string wall) => id != null && nodes.TryGetValue(id, out var n) ? n : throw new LayoutException($"Wall \"{wall}\" refers to missing node \"{id}\"");
+
+            foreach (var w in doc.walls)
+            {
+                Claim(w.id, "wall");
+                var wall = new Wall(w.id, Ref(w.start, w.id), Ref(w.end, w.id), w.thickness, w.height, string.IsNullOrEmpty(w.style) ? null : w.style);
+                if (wall.Start == wall.End) throw new LayoutException($"Wall \"{w.id}\" starts and ends at the same node");
+                foreach (var o in w.openings)
+                {
+                    Claim(o.id, "opening");
+                    var kind = o.kind switch
+                    {
+                        "door" => OpeningKind.Door,
+                        "window" => OpeningKind.Window,
+                        _ => throw new LayoutException($"Opening \"{o.id}\" has unknown kind \"{o.kind}\""),
+                    };
+                    wall.openings.Add(new Opening(o.id, kind, new OpeningShape
+                    {
+                        Offset = o.offset, Width = o.width, Height = o.height, Sill = o.sill, HingeAtEnd = o.hingeAtEnd, SwingFlipped = o.swingFlipped,
+                    }));
+                }
+                layout.walls.Add(wall);
+            }
+
+            foreach (var o in doc.objects)
+            {
+                Claim(o.id, "placed object");
+                if (string.IsNullOrWhiteSpace(o.placeable)) throw new LayoutException($"Placed object \"{o.id}\" has no placeable");
+                if (o.scale <= 0) throw new LayoutException($"Placed object \"{o.id}\" needs a positive scale");
+                layout.objects.Add(new PlacedObject(o.id, o.placeable, new Vector2(o.x, o.y), o.rotation, o.scale));
+            }
+
+            if (layout.nodes.Any(n => !layout.WallsAt(n).Any())) throw new LayoutException("A node has no walls");
+            var pairs = new HashSet<(Node, Node)>();
+            foreach (var w in layout.walls)
+                if (!pairs.Add(string.CompareOrdinal(w.Start.Id, w.End.Id) < 0 ? (w.Start, w.End) : (w.End, w.Start)))
+                    throw new LayoutException($"Wall \"{w.Id}\" duplicates another wall between the same nodes");
+            layout.Validate(layout.walls);
+
+            layout.nextId = Math.Max(doc.nextId, ids.Select(SuffixNumber).DefaultIfEmpty(0).Max());
+            return layout;
+        }
+
+        // New ids never collide with loaded ones, even if a hand-edited file has a stale nextId.
+        static int SuffixNumber(string id)
+        {
+            int dash = id.LastIndexOf('-');
+            return dash >= 0 && int.TryParse(id.Substring(dash + 1), out int n) ? n : 0;
+        }
+    }
+}
