@@ -9,3 +9,6 @@
 - Door API: `OpenDoor`, `CloseDoor`, `ToggleDoor`, `GetDoorState` and `DoorStateChanged`.
 - `WallStyle` and `Catalog` assets.
 - Save and load: `LayoutJson` (versioned, validated on load) and `LayoutView.Save` / `Load`.
+- Edit previews: `LayoutHistory.Preview` / `CancelPreview`, so drags record one undo step.
+- Build mode (`Handyman.BuildMode`): `BuildModeController` with Select, Wall, Window, Door and Object tools, `BuildInput` default actions, `BuildModePanel` (UI Toolkit) and `BuildCamera`.
+- `Placement` rule for against-wall placeables.

@@ -1,0 +1,585 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Handyman
+{
+    public enum BuildTool { Select, Wall, Window, Door, Object }
+    public enum SelectionKind { None, Wall, Opening, Node, PlacedObject }
+
+    public readonly struct Selection : IEquatable<Selection>
+    {
+        public readonly SelectionKind Kind;
+        public readonly string Id;
+        public Selection(SelectionKind kind, string id) { Kind = kind; Id = id; }
+        public static readonly Selection None = default;
+        public bool IsNone => Kind == SelectionKind.None;
+        public bool Equals(Selection o) => Kind == o.Kind && Id == o.Id;
+        public override bool Equals(object o) => o is Selection s && Equals(s);
+        public override int GetHashCode() => HashCode.Combine(Kind, Id);
+    }
+
+    // Build mode: turns pointer and keyboard input into layout commands on a LayoutView. It never touches
+    // your player or camera; listen to Entered and Exited to switch them.
+    [DisallowMultipleComponent]
+    public sealed class BuildModeController : MonoBehaviour
+    {
+        [SerializeField] LayoutView view;
+        [SerializeField] Camera viewCamera;
+        [Tooltip("Optional. Enabled and driven while in Build mode.")]
+        [SerializeField] BuildCamera buildCamera;
+        [Tooltip("Optional. Defaults to BuildInput.CreateDefaults().")]
+        [SerializeField] InputActionAsset actions;
+        [Tooltip("Optional. In Walk mode, ToggleDoor opens or closes the nearest door within reach of this transform.")]
+        [SerializeField] Transform walker;
+        [SerializeField] bool startInBuildMode = true;
+
+        public float grid = 0.5f, fineStep = 0.1f, objectGrid = 0.25f, nodeSnapRadius = 0.35f, doorReach = 2.5f;
+        public Color highlight = new(1f, 0.55f, 0.15f), handleColor = new(0.2f, 0.5f, 1f);
+
+        public LayoutView View => view;
+        public bool Active { get; private set; }
+        public BuildTool Tool { get; private set; } = BuildTool.Wall;
+        public Selection Selection { get; private set; }
+        public Placeable ActivePlaceable { get; private set; }
+        public string Message { get; private set; } = "";
+        public Func<Vector2, bool> IsPointerOverUI = _ => false;
+
+        public event Action Entered, Exited, StateChanged;
+
+        BuildInput input;
+        LayoutHistory History => view.History;
+        Layout Layout => view.Layout;
+        Camera Cam => viewCamera ? viewCamera : (buildCamera ? buildCamera.Camera : Camera.main);
+
+        Vector2? drawStart;
+        float placeRotation;
+        enum Drag { None, Node, Wall, Opening, Object }
+        Drag drag; bool dragMoved; Vector2 dragOrigin, dragOffset; Vector2 pressScreen; LayoutCommand dragCommand;
+
+        Transform handles;
+        MaterialPropertyBlock block;
+
+        void Awake()
+        {
+            if (!view) view = GetComponent<LayoutView>();
+            input = new BuildInput(actions);
+        }
+
+        void OnEnable()
+        {
+            input.Enable();
+            view.Rebuilt += OnRebuilt;
+            if (startInBuildMode) Enter(); else Exit();
+        }
+
+        void OnDisable()
+        {
+            input.Disable();
+            if (view) view.Rebuilt -= OnRebuilt;
+        }
+
+        // ---------- modes ----------
+
+        public void Enter()
+        {
+            Active = true;
+            if (buildCamera)
+            {
+                buildCamera.enabled = true;
+                if (walker) buildCamera.focus = walker.position;
+                buildCamera.Apply();
+            }
+            OnRebuilt();
+            Entered?.Invoke();
+            Changed();
+        }
+
+        public void Exit()
+        {
+            Active = false;
+            drawStart = null;
+            EndDrag();
+            ClearPreview();
+            if (buildCamera) buildCamera.enabled = false;
+            OnRebuilt();
+            Exited?.Invoke();
+            Changed();
+        }
+
+        public void SetTool(BuildTool t)
+        {
+            Tool = t;
+            drawStart = null;
+            EndDrag();
+            ClearPreview();
+            Changed();
+        }
+
+        public void SetActivePlaceable(Placeable p)
+        {
+            ActivePlaceable = p;
+            Select(Selection.None);
+            SetTool(BuildTool.Object);
+        }
+
+        public void Select(Selection s)
+        {
+            Selection = s;
+            OnRebuilt();
+            Changed();
+        }
+
+        public void Undo() { drawStart = null; EndDrag(); previewKey = null; History.Undo(); Changed(); }
+        public void Redo() { drawStart = null; EndDrag(); previewKey = null; History.Redo(); Changed(); }
+
+        public void DeleteSelection()
+        {
+            var s = Selection;
+            LayoutCommand c = s.Kind switch
+            {
+                SelectionKind.Wall => new RemoveWall(s.Id),
+                SelectionKind.Opening => new RemoveOpening(s.Id),
+                SelectionKind.Node => new RemoveNode(s.Id),
+                SelectionKind.PlacedObject => new RemoveObject(s.Id),
+                _ => null,
+            };
+            if (c == null) return;
+            if (Run(c)) Select(Selection.None);
+        }
+
+        // ---------- frame loop ----------
+
+        void Update()
+        {
+            if (input.Pressed("ToggleBuildMode")) { if (Active) Exit(); else Enter(); }
+            if (!Active)
+            {
+                if (input.Pressed("ToggleDoor") && walker) ToggleNearestDoor(walker.position);
+                return;
+            }
+
+            Vector2 screen = input.Vector("Point");
+            bool overUI = IsPointerOverUI(screen);
+            if (buildCamera) buildCamera.Tick(input, !overUI, Selection.IsNone, Time.deltaTime);
+            Keys();
+            Pointer(screen, overUI);
+        }
+
+        void Changed() => StateChanged?.Invoke();
+
+        void Say(string m) { Message = m; Changed(); }
+
+        bool Run(LayoutCommand c)
+        {
+            previewKey = null;
+            try { History.Execute(c); Message = ""; return true; }
+            catch (LayoutException e) { Say(e.Message); return false; }
+        }
+
+        string previewKey;
+
+        // Skips the rebuild when the same preview is already showing.
+        bool Preview(LayoutCommand c, string key)
+        {
+            if (History.IsPreviewing && key == previewKey) return true;
+            try { History.Preview(c); previewKey = key; return true; }
+            catch (LayoutException) { return false; }
+        }
+
+        void ClearPreview()
+        {
+            previewKey = null;
+            if (History.IsPreviewing) History.CancelPreview();
+        }
+
+        // ---------- keyboard ----------
+
+        void Keys()
+        {
+            bool fine = input.Held("Fine"), command = input.Held("Command");
+            for (int i = 1; i <= 5; i++) if (input.Pressed($"Tool{i}")) SetTool((BuildTool)(i - 1));
+            if (input.Pressed("Undo")) { if (fine) Redo(); else Undo(); return; }
+            if (input.Pressed("Cancel"))
+            {
+                if (drawStart != null || History.IsPreviewing) { drawStart = null; ClearPreview(); }
+                else Select(Selection.None);
+            }
+            if (input.Pressed("Delete")) DeleteSelection();
+
+            int turn = command ? 0 : (input.Pressed("RotateRight") ? 1 : 0) - (input.Pressed("RotateLeft") ? 1 : 0);
+            if (turn != 0 && Selection.Kind != SelectionKind.PlacedObject && Tool == BuildTool.Object) placeRotation += turn * (fine ? 15 : 45);
+
+            if (Selection.IsNone) return;
+            Vector2 arrow = Arrow();
+            int grow = (input.Pressed("Grow") ? 1 : 0) - (input.Pressed("Shrink") ? 1 : 0);
+            int wider = (input.Pressed("Wider") ? 1 : 0) - (input.Pressed("Narrower") ? 1 : 0);
+            float step = fine ? fineStep : grid;
+
+            switch (Selection.Kind)
+            {
+                case SelectionKind.Node:
+                    if (arrow != Vector2.zero) Run(new MoveNode(Selection.Id, Layout.GetNode(Selection.Id).Position + arrow * step));
+                    break;
+                case SelectionKind.Wall:
+                {
+                    var w = Layout.GetWall(Selection.Id);
+                    if (arrow != Vector2.zero) Run(new MoveWall(w.Id, arrow * step));
+                    if (grow != 0) Run(new SetWall(w.Id, w.Thickness, w.Height + grow * fineStep, w.StyleId));
+                    if (wider != 0) Run(new SetWall(w.Id, Mathf.Max(0.05f, w.Thickness + wider * 0.05f), w.Height, w.StyleId));
+                    break;
+                }
+                case SelectionKind.Opening:
+                {
+                    var o = Layout.GetOpening(Selection.Id, out var w);
+                    var s = o.Shape;
+                    if (input.Pressed("ToggleDoor") && o.Kind == OpeningKind.Door) view.ToggleDoor(o.Id);
+                    if (input.Pressed("FlipHinge") && o.Kind == OpeningKind.Door) { s.HingeAtEnd = !s.HingeAtEnd; Run(new SetOpening(o.Id, s)); return; }
+                    if (input.Pressed("FlipSwing") && o.Kind == OpeningKind.Door) { s.SwingFlipped = !s.SwingFlipped; Run(new SetOpening(o.Id, s)); return; }
+                    bool left = input.Pressed("NudgeLeft"), right = input.Pressed("NudgeRight");
+                    if (left || right)
+                    {
+                        Vector3 wallDir = view.transform.TransformDirection(new Vector3(w.Direction.x, 0, w.Direction.y));
+                        float sign = Vector3.Dot(wallDir, Cam.transform.right) >= 0 ? 1 : -1;
+                        s.Offset += (right ? 1 : -1) * sign * fineStep * (fine ? 1 : 5);
+                    }
+                    if (input.Pressed("NudgeUp") || input.Pressed("NudgeDown"))
+                    {
+                        float d = (input.Pressed("NudgeUp") ? 1 : -1) * fineStep;
+                        if (o.Kind == OpeningKind.Window) s.Sill += d; else s.Height += d;
+                    }
+                    s.Height += grow * fineStep;
+                    if (wider != 0) { s.Width += wider * fineStep * 2; s.Offset -= wider * fineStep; }
+                    if (!s.Equals(o.Shape)) Run(new SetOpening(o.Id, s));
+                    break;
+                }
+                case SelectionKind.PlacedObject:
+                {
+                    var o = Layout.GetObject(Selection.Id);
+                    if (command && input.Pressed("Duplicate"))
+                    {
+                        var c = new PlaceObject(o.PlaceableId, o.Position + CameraAxis(Vector3.right) * grid, o.Rotation, o.Scale);
+                        if (Run(c)) Select(new Selection(SelectionKind.PlacedObject, c.ObjectId));
+                        return;
+                    }
+                    if (arrow == Vector2.zero && turn == 0 && grow == 0) break;
+                    Vector2 pos = o.Position + arrow * (fine ? 0.05f : objectGrid);
+                    float rot = Mathf.Repeat(o.Rotation + turn * (fine ? 15 : 45), 360);
+                    float scale = Mathf.Clamp(o.Scale * (grow > 0 ? 1.1f : grow < 0 ? 1 / 1.1f : 1), 0.3f, 4f);
+                    Run(new SetObjectTransform(o.Id, pos, rot, scale));
+                    break;
+                }
+            }
+        }
+
+        Vector2 Arrow()
+        {
+            if (input.Pressed("NudgeUp")) return CameraAxis(Vector3.forward);
+            if (input.Pressed("NudgeDown")) return CameraAxis(Vector3.back);
+            if (input.Pressed("NudgeRight")) return CameraAxis(Vector3.right);
+            if (input.Pressed("NudgeLeft")) return CameraAxis(Vector3.left);
+            return Vector2.zero;
+        }
+
+        // A camera-relative direction snapped to the nearer layout axis.
+        Vector2 CameraAxis(Vector3 local)
+        {
+            Vector3 flat = Cam.transform.TransformDirection(local);
+            flat.y = 0;
+            Vector3 v = view.transform.InverseTransformDirection(flat);
+            return Mathf.Abs(v.x) > Mathf.Abs(v.z) ? new Vector2(Mathf.Sign(v.x), 0) : new Vector2(0, Mathf.Sign(v.z));
+        }
+
+        // ---------- pointer ----------
+
+        struct WallHit { public Wall wall; public float along, height, distance; public Vector2 floor; }
+
+        void Pointer(Vector2 screen, bool overUI)
+        {
+            var ray = Cam.ScreenPointToRay(screen);
+            Vector3 ro = view.transform.InverseTransformPoint(ray.origin), rd = view.transform.InverseTransformDirection(ray.direction).normalized;
+            Vector2 ground = rd.y < -1e-5f ? XZ(ro + rd * (-ro.y / rd.y)) : XZ(ro);
+            bool down = input.Pressed("Click") && !input.Held("Alt") && !overUI;
+            bool held = input.Held("Click");
+            bool up = input.Released("Click");
+            bool fine = input.Held("Fine");
+
+            switch (Tool)
+            {
+                case BuildTool.Select: SelectTool(screen, ray, ro, rd, ground, down, held, up, fine); break;
+                case BuildTool.Wall: WallTool(ground, down, fine, overUI); break;
+                case BuildTool.Object: ObjectTool(ro, rd, ground, down, fine, overUI); break;
+                default: OpeningTool(ro, rd, down, overUI); break;
+            }
+        }
+
+        // Walls are hit-tested against their centre plane rather than colliders, so previewed holes don't flicker.
+        WallHit? HitWall(Vector3 ro, Vector3 rd, Wall only = null)
+        {
+            WallHit? best = null;
+            foreach (var w in only != null ? new[] { only } : Layout.Walls.ToArray())
+            {
+                Vector3 a = new(w.Start.Position.x, 0, w.Start.Position.y), d = new(w.Direction.x, 0, w.Direction.y);
+                Vector3 n = new(-d.z, 0, d.x);
+                float denom = Vector3.Dot(n, rd);
+                if (Mathf.Abs(denom) < 1e-6f) continue;
+                float t = Vector3.Dot(n, a - ro) / denom;
+                if (t < 0 || (best != null && t >= best.Value.distance)) continue;
+                Vector3 p = ro + rd * t;
+                float along = Vector3.Dot(p - a, d);
+                if (only == null && (along < 0 || along > w.Length || p.y < 0 || p.y > w.Height)) continue;
+                best = new WallHit { wall = w, along = along, height = p.y, distance = t, floor = XZ(p - rd * 0.01f) };
+            }
+            return best;
+        }
+
+        void SelectTool(Vector2 screen, Ray ray, Vector3 ro, Vector3 rd, Vector2 ground, bool down, bool held, bool up, bool fine)
+        {
+            if (down)
+            {
+                pressScreen = screen; dragMoved = false; dragOrigin = ground; dragCommand = null;
+                var picked = Pick(ray, ro, rd, out var wallHit);
+                Select(picked);
+                drag = picked.Kind switch
+                {
+                    SelectionKind.Node => Drag.Node,
+                    SelectionKind.Wall => Drag.Wall,
+                    SelectionKind.Opening => Drag.Opening,
+                    SelectionKind.PlacedObject => Drag.Object,
+                    _ => Drag.None,
+                };
+                if (drag == Drag.Object) dragOffset = Layout.GetObject(picked.Id).Position - ground;
+                if (drag == Drag.Opening && wallHit != null) dragOffset = new Vector2(wallHit.Value.along - Layout.GetOpening(picked.Id, out _).Shape.Offset, 0);
+                return;
+            }
+            if (held && drag != Drag.None)
+            {
+                if (!dragMoved && Vector2.Distance(screen, pressScreen) < 4) return;
+                dragMoved = true;
+                var c = DragCommand(ro, rd, ground, fine, final: false);
+                if (c != null && Preview(c, Key(c))) dragCommand = c;
+            }
+            if (up && drag != Drag.None)
+            {
+                if (dragMoved && dragCommand != null)
+                {
+                    var final = DragCommand(ro, rd, ground, fine, final: true) ?? dragCommand;
+                    if (!Run(final)) ClearPreview();
+                    else if (final is MoveNode m) Select(new Selection(SelectionKind.Node, m.ResultNodeId));
+                }
+                else ClearPreview();
+                drag = Drag.None;
+            }
+        }
+
+        LayoutCommand DragCommand(Vector3 ro, Vector3 rd, Vector2 ground, bool fine, bool final)
+        {
+            // Previews always apply to the committed layout, so every command here is absolute from the drag start.
+            switch (drag)
+            {
+                case Drag.Node:
+                {
+                    var n = Layout.GetNode(Selection.Id);
+                    var target = SnapPoint(ground, null, fine, n);
+                    return new MoveNode(n.Id, target, connect: final);
+                }
+                case Drag.Wall:
+                    return new MoveWall(Selection.Id, Snap(ground) - Snap(dragOrigin));
+                case Drag.Opening:
+                {
+                    var o = Layout.GetOpening(Selection.Id, out var w);
+                    var hit = HitWall(ro, rd, w);
+                    if (hit == null) return null;
+                    var s = o.Shape;
+                    s.Offset = Mathf.Clamp(Mathf.Round((hit.Value.along - dragOffset.x) / fineStep) * fineStep, 0, Mathf.Max(0, w.Length - s.Width));
+                    return new SetOpening(o.Id, s);
+                }
+                case Drag.Object:
+                {
+                    var o = Layout.GetObject(Selection.Id);
+                    var p = view.Catalog ? view.Catalog.Find(o.PlaceableId) : null;
+                    if (p == null) return null;
+                    var (pos, rot) = Placement.Place(Layout, p, ground + dragOffset, o.Rotation, o.Scale, objectGrid, fine);
+                    return new SetObjectTransform(o.Id, pos, rot, o.Scale);
+                }
+            }
+            return null;
+        }
+
+        static string Key(LayoutCommand c) => c switch
+        {
+            MoveNode m => $"node {m.NodeId} {m.To}",
+            MoveWall m => $"wall {m.WallId} {m.Delta}",
+            SetOpening m => $"opening {m.OpeningId} {m.Shape.Offset}",
+            SetObjectTransform m => $"object {m.ObjectId} {m.Position} {m.Rotation}",
+            _ => null,
+        };
+
+        Selection Pick(Ray ray, Vector3 ro, Vector3 rd, out WallHit? wallHit)
+        {
+            wallHit = HitWall(ro, rd);
+            float wallWorld = wallHit != null ? Vector3.Distance(ray.origin, view.transform.TransformPoint(ro + rd * wallHit.Value.distance)) : float.MaxValue;
+            foreach (var h in Physics.RaycastAll(ray, 1000).OrderBy(h => h.distance))
+            {
+                if (h.distance > wallWorld + 0.01f) break;
+                var handle = h.collider.GetComponent<NodeHandle>();
+                if (handle) return new Selection(SelectionKind.Node, handle.Id);
+                var el = h.collider.GetComponentInParent<LayoutElement>();
+                if (el && el.Kind == LayoutElementKind.PlacedObject && el.transform.IsChildOf(view.transform)) return new Selection(SelectionKind.PlacedObject, el.Id);
+            }
+            if (wallHit == null) return Selection.None;
+            var hit = wallHit.Value;
+            var opening = hit.wall.Openings.FirstOrDefault(o => hit.along >= o.Shape.Offset && hit.along <= o.Shape.Offset + o.Shape.Width && hit.height >= o.Bottom && hit.height <= o.Bottom + o.Shape.Height);
+            return opening != null ? new Selection(SelectionKind.Opening, opening.Id) : new Selection(SelectionKind.Wall, hit.wall.Id);
+        }
+
+        void WallTool(Vector2 ground, bool down, bool free, bool overUI)
+        {
+            if (input.Pressed("Orbit") && drawStart != null) { drawStart = null; ClearPreview(); return; }
+            if (overUI) { ClearPreview(); return; }
+            Vector2 p = SnapPoint(ground, drawStart, free, null);
+            var style = view.DefaultStyle;
+            float thickness = style ? style.thickness : 0.2f, height = style ? style.height : 2.7f;
+
+            if (drawStart == null)
+            {
+                ClearPreview();
+                if (down) drawStart = p;
+                return;
+            }
+            var add = new AddWall(drawStart.Value, p, thickness, height);
+            if (!down) { if (!Preview(add, $"add wall {drawStart} {p}")) ClearPreview(); return; }
+            if (Vector2.Distance(drawStart.Value, p) < Layout.MinWallLength) return;
+            previewKey = null;
+            if (!Run(add)) return;
+            var end = Layout.FindNode(p, Layout.Epsilon);
+            bool joins = end != null && Layout.WallsAt(end).Count() > 1;
+            drawStart = joins ? null : p;
+            if (joins) Say("Joined an existing wall; chain ended.");
+        }
+
+        // Snap order: an existing node, then the grid (axis-locked to `start`), then onto a wall's centreline.
+        Vector2 SnapPoint(Vector2 raw, Vector2? start, bool free, Node exclude)
+        {
+            var node = Layout.FindNode(raw, nodeSnapRadius, exclude);
+            if (node != null) return node.Position;
+            Vector2 p = free ? raw : Snap(raw);
+            if (start != null && !free)
+            {
+                Vector2 d = p - start.Value;
+                p = Mathf.Abs(d.x) >= Mathf.Abs(d.y) ? new Vector2(p.x, start.Value.y) : new Vector2(start.Value.x, p.y);
+            }
+            var wall = Layout.FindWallInterior(p, 0.15f, out float along, exclude);
+            return wall != null ? wall.PointAt(along) : p;
+        }
+
+        void OpeningTool(Vector3 ro, Vector3 rd, bool down, bool overUI)
+        {
+            if (overUI) { ClearPreview(); return; }
+            var hit = HitWall(ro, rd);
+            if (hit == null) { ClearPreview(); return; }
+            var w = hit.Value.wall;
+            bool door = Tool == BuildTool.Door;
+            var s = door
+                ? new OpeningShape { Width = 0.9f, Height = Mathf.Min(2.1f, w.Height - 0.1f) }
+                : new OpeningShape { Width = 1.2f, Height = Mathf.Min(1.2f, w.Height - 1.1f), Sill = 0.9f };
+            s.Offset = Mathf.Clamp(Mathf.Round((hit.Value.along - s.Width / 2) / fineStep) * fineStep, 0, Mathf.Max(0, w.Length - s.Width));
+            var add = new AddOpening(w.Id, door ? OpeningKind.Door : OpeningKind.Window, s);
+            if (!down) { if (!Preview(add, $"opening {w.Id} {add.Kind} {s.Offset}")) ClearPreview(); return; }
+            previewKey = null;
+            if (Run(add)) Select(new Selection(SelectionKind.Opening, add.OpeningId));
+        }
+
+        void ObjectTool(Vector3 ro, Vector3 rd, Vector2 ground, bool down, bool free, bool overUI)
+        {
+            if (overUI || ActivePlaceable == null) { ClearPreview(); return; }
+            var hit = HitWall(ro, rd);
+            var raw = hit != null ? hit.Value.floor : ground;
+            var (pos, rot) = Placement.Place(Layout, ActivePlaceable, raw, placeRotation, 1, objectGrid, free);
+            var place = new PlaceObject(ActivePlaceable.id, pos, rot);
+            if (!down) { if (!Preview(place, $"place {place.PlaceableId} {pos} {rot}")) ClearPreview(); return; }
+            previewKey = null;
+            if (Run(place)) Select(new Selection(SelectionKind.PlacedObject, place.ObjectId));
+        }
+
+        void EndDrag()
+        {
+            drag = Drag.None;
+            dragCommand = null;
+        }
+
+        // ---------- doors in Walk mode ----------
+
+        public bool ToggleNearestDoor(Vector3 worldPosition)
+        {
+            Vector2 p = XZ(view.transform.InverseTransformPoint(worldPosition));
+            var best = Layout.Walls
+                .SelectMany(w => w.Openings.Where(o => o.Kind == OpeningKind.Door).Select(o => (o, at: w.PointAt(o.Shape.Offset + o.Shape.Width / 2))))
+                .OrderBy(x => Vector2.Distance(x.at, p)).FirstOrDefault();
+            if (best.o == null || Vector2.Distance(best.at, p) > doorReach) return false;
+            view.ToggleDoor(best.o.Id);
+            return true;
+        }
+
+        // ---------- handles and highlight ----------
+
+        void OnRebuilt()
+        {
+            if (!view) return;
+            if (!SelectionExists()) { Selection = Selection.None; Changed(); }
+            if (handles) Destroy(handles.gameObject);
+            if (Active)
+            {
+                handles = new GameObject("Node Handles").transform;
+                handles.SetParent(view.transform, false);
+                float top = Layout.Walls.Select(w => w.Height).DefaultIfEmpty(0).Max() + 0.25f;
+                foreach (var n in Layout.Nodes)
+                {
+                    var t = GameObject.CreatePrimitive(PrimitiveType.Sphere).transform;
+                    t.name = n.Id;
+                    t.SetParent(handles, false);
+                    t.localPosition = new Vector3(n.Position.x, top, n.Position.y);
+                    bool sel = Selection.Kind == SelectionKind.Node && Selection.Id == n.Id;
+                    t.localScale = Vector3.one * (sel ? 0.45f : 0.32f);
+                    t.gameObject.AddComponent<NodeHandle>().Id = n.Id;
+                    Tint(t.GetComponent<Renderer>(), sel ? highlight : handleColor);
+                }
+            }
+            if (Selection.Kind is SelectionKind.Wall or SelectionKind.Opening or SelectionKind.PlacedObject)
+                foreach (var el in view.GetComponentsInChildren<LayoutElement>())
+                    if (el.Id == Selection.Id)
+                        foreach (var r in Selection.Kind == SelectionKind.Wall ? el.GetComponents<Renderer>() : el.GetComponentsInChildren<Renderer>())
+                            Tint(r, highlight);
+        }
+
+        bool SelectionExists()
+        {
+            var s = Selection;
+            return s.Kind switch
+            {
+                SelectionKind.None => true,
+                SelectionKind.Node => Layout.Nodes.Any(n => n.Id == s.Id),
+                SelectionKind.Wall => Layout.Walls.Any(w => w.Id == s.Id),
+                SelectionKind.Opening => Layout.Walls.Any(w => w.Openings.Any(o => o.Id == s.Id)),
+                SelectionKind.PlacedObject => Layout.Objects.Any(o => o.Id == s.Id),
+                _ => false,
+            };
+        }
+
+        void Tint(Renderer r, Color c)
+        {
+            block ??= new MaterialPropertyBlock();
+            r.GetPropertyBlock(block);
+            block.SetColor("_BaseColor", c);
+            block.SetColor("_Color", c);
+            r.SetPropertyBlock(block);
+            block.Clear();
+        }
+
+        Vector2 Snap(Vector2 v) => new(Mathf.Round(v.x / grid) * grid, Mathf.Round(v.y / grid) * grid);
+        static Vector2 XZ(Vector3 v) => new(v.x, v.z);
+    }
+
+}

@@ -321,6 +321,56 @@ namespace Handyman.Tests
         }
 
         [Test]
+        public void PreviewsShowAnEditWithoutRecordingIt()
+        {
+            var w = Wall(0, 0, 4, 0);
+            var node = L.GetWall(w).End.Id;
+            h.Preview(new MoveNode(node, new Vector2(6, 0), connect: false));
+            Assert.IsTrue(h.IsPreviewing);
+            Assert.AreEqual(6f, L.GetWall(w).Length, 1e-4);
+            h.Preview(new MoveNode(node, new Vector2(5, 0), connect: false));
+            Assert.AreEqual(5f, L.GetWall(w).Length, 1e-4, "each preview starts from the committed layout");
+            Assert.AreEqual(1, h.Applied.Count());
+            h.CancelPreview();
+            Assert.AreEqual(4f, L.GetWall(w).Length, 1e-4);
+        }
+
+        [Test]
+        public void ExecutingEndsThePreviewAndRecordsOneStep()
+        {
+            var w = Wall(0, 0, 4, 0);
+            var node = L.GetWall(w).End.Id;
+            for (int i = 1; i <= 10; i++) h.Preview(new MoveNode(node, new Vector2(4 + i * 0.1f, 0), connect: false));
+            h.Execute(new MoveNode(node, new Vector2(5, 0)));
+            Assert.IsFalse(h.IsPreviewing);
+            Assert.AreEqual(2, h.Applied.Count());
+            h.Undo();
+            Assert.AreEqual(4f, L.GetWall(w).Length, 1e-4);
+        }
+
+        [Test]
+        public void ARefusedPreviewKeepsTheLastValidOne()
+        {
+            var w = Wall(0, 0, 6, 0);
+            Door(w, 4);
+            var node = L.GetWall(w).End.Id;
+            h.Preview(new MoveNode(node, new Vector2(5.5f, 0), connect: false));
+            Assert.Throws<LayoutException>(() => h.Preview(new MoveNode(node, new Vector2(4.2f, 0), connect: false)));
+            Assert.AreEqual(5.5f, L.GetWall(w).Length, 1e-4);
+        }
+
+        [Test]
+        public void UndoDuringAPreviewDiscardsItFirst()
+        {
+            Wall(0, 0, 4, 0);
+            var w2 = Wall(4, 0, 4, 3);
+            h.Preview(new RemoveWall(w2));
+            h.Undo();
+            Assert.IsFalse(h.IsPreviewing);
+            Assert.AreEqual(1, L.Walls.Count);
+        }
+
+        [Test]
         public void ClonesAreIndependent()
         {
             var w = Wall(0, 0, 4, 0);

@@ -2,7 +2,7 @@
 
 Draw connected walls, cut windows and doors, and place furniture, plants and other objects at runtime in Unity.
 
-> Work in progress: Core, Building and save/load exist; the editor UI and the sample are next.
+> Work in progress: everything but the "Furnished house" sample exists.
 
 ## Install
 
@@ -12,7 +12,7 @@ Package Manager → **+** → **Install package from git URL…**
 https://github.com/mertdogar/unity-handyman.git
 ```
 
-Requires Unity 6000.0 or later.
+Requires Unity 6000.0 or later and the Input System package (installed as a dependency).
 
 ## Layers
 
@@ -20,7 +20,7 @@ Requires Unity 6000.0 or later.
 |---|---|
 | `Handyman.Core` | The layout model, junction geometry, edit commands, undo and redo. No rendering, input or UI. |
 | `Handyman.Building` | Turns a layout into wall meshes, colliders, door panels and placed objects, and runs doors. |
-| `Handyman.EditorUI` (planned) | Build-mode tools, input, panel and build camera. |
+| `Handyman.BuildMode` | Build mode: Select, Wall, Window, Door and Object tools, Input System actions, a UI Toolkit panel and an optional build camera. |
 
 ## Using Core
 
@@ -61,12 +61,39 @@ view.Load(json);                // replaces the layout and starts a fresh undo h
 
 Where the JSON is stored (a file, PlayerPrefs, a server) is up to your game. Files carry `"version": 1`. Loading checks every reference and rule and throws `LayoutException` rather than repairing a broken file, and newly created ids never collide with loaded ones. Positions are metres on the floor plane: `x`, and `y` for the scene's Z axis.
 
+## Build mode
+
+Add to the GameObject that has the `LayoutView`:
+
+1. `BuildModeController`: assign the camera, and optionally a `BuildCamera` (add it to that camera) and the player's transform as **Walker**.
+2. `BuildModePanel` (adds a `UIDocument`): the side panel with tools, undo/redo and the catalog grid.
+
+Tab switches between Build mode and Walk mode. The package never touches your player or camera; switch them yourself:
+
+```csharp
+controller.Entered += () => { playerMovement.enabled = false; followCamera.enabled = false; };
+controller.Exited  += () => { playerMovement.enabled = true;  followCamera.enabled = true; };
+```
+
+Default controls (rebind by assigning your own InputActionAsset with the action names in `BuildInput.Names`):
+
+| | |
+|---|---|
+| Tools | 1 Select · 2 Wall · 3 Window · 4 Door · 5 Object |
+| Wall | click to start, click each corner; Shift for any angle; ending on a wall connects and ends the chain; Esc or right-click stops |
+| Select | click wall / opening / object / node; drag to move; drop a node on another node or a wall to connect |
+| Edit selection | arrows move (Shift finer) · +/- height or scale · [ ] thickness or width · Z/X rotate · T open/close door · H hinge side · J swing · Cmd/Ctrl+D duplicate · Delete |
+| Undo | Cmd/Ctrl+Z, add Shift to redo |
+| Camera | right-drag or Alt+drag orbit · scroll zoom · Shift+scroll, WASD or middle-drag pan · Q/E rotate · R/F zoom |
+
+Dragging and hovering show a live preview (`LayoutHistory.Preview`) and record one undo step on release. Restyle the panel with your own style sheet; its classes start with `hm-`.
+
 ## Roadmap
 
 1. ~~Core and tests~~ ✓
 2. ~~Building: walls in a scene from a layout~~ ✓
 3. ~~Save and load (versioned JSON)~~ ✓
-4. Editor UI: tools, input, panel, build camera
+4. ~~Build mode: tools, input, panel, build camera~~ ✓
 5. "Furnished house" sample
 
 ## Vocabulary

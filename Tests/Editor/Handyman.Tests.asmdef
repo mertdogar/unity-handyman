@@ -4,6 +4,8 @@
     "references": [
         "Handyman.Core",
         "Handyman.Building",
+        "Handyman.BuildMode",
+        "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

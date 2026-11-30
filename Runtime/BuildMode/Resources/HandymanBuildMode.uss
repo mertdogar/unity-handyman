@@ -1,0 +1,35 @@
+.hm-panel {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    bottom: 10px;
+    width: 300px;
+    padding: 8px;
+    border-radius: 8px;
+    background-color: rgba(22, 24, 28, 0.9);
+    color: rgb(232, 232, 232);
+}
+.hm-title { -unity-font-style: bold; font-size: 14px; margin-bottom: 6px; color: rgb(240, 240, 240); }
+.hm-row { flex-direction: row; margin-bottom: 4px; }
+.hm-button { margin: 1px; padding: 4px 0; font-size: 11px; }
+.hm-row > .hm-button { flex-grow: 1; flex-basis: 0; }
+.hm-button--active { background-color: rgb(224, 123, 42); color: rgb(255, 255, 255); }
+.hm-label { white-space: normal; font-size: 12px; margin: 4px 0; color: rgb(232, 232, 232); }
+.hm-message { color: rgb(255, 179, 71); }
+.hm-help { color: rgb(150, 170, 185); font-size: 11px; }
+.hm-scroll { flex-grow: 1; }
+.hm-category { -unity-font-style: bold; margin-top: 6px; color: rgb(240, 240, 240); }
+.hm-grid { flex-direction: row; flex-wrap: wrap; }
+.hm-tile { width: 86px; height: 104px; margin: 2px; padding: 2px; align-items: center; }
+.hm-tile--active { border-color: rgb(224, 123, 42); border-width: 2px; }
+.hm-thumb { width: 72px; height: 72px; }
+.hm-tile-label { font-size: 10px; white-space: normal; -unity-text-align: middle-center; }
+.hm-walk {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    padding: 8px;
+    border-radius: 6px;
+    background-color: rgba(22, 24, 28, 0.85);
+    color: rgb(232, 232, 232);
+}

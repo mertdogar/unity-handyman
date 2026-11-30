@@ -227,6 +227,7 @@ namespace Handyman
         readonly Layout start;
         readonly List<LayoutCommand> commands = new();
         int applied;
+        Layout committed; // set while a preview is showing
 
         public Layout Layout { get; private set; }
         public event System.Action Changed;
@@ -239,11 +240,42 @@ namespace Handyman
 
         public bool CanUndo => applied > 0;
         public bool CanRedo => applied < commands.Count;
+        public bool IsPreviewing => committed != null;
         public IEnumerable<LayoutCommand> Applied => commands.Take(applied);
+
+        // Shows what a command would do without recording it, e.g. while dragging. Each preview replaces the
+        // last one; Execute, Undo, Redo and CancelPreview end it. A command that breaks a rule throws and
+        // leaves the previous preview showing.
+        public T Preview<T>(T command) where T : LayoutCommand
+        {
+            var l = (committed ?? Layout).Clone();
+            command.Apply(l);
+            committed ??= Layout;
+            Layout = l;
+            Changed?.Invoke();
+            return command;
+        }
+
+        public void CancelPreview()
+        {
+            if (committed == null) return;
+            Layout = committed;
+            committed = null;
+            Changed?.Invoke();
+        }
+
+        bool EndPreview()
+        {
+            if (committed == null) return false;
+            Layout = committed;
+            committed = null;
+            return true;
+        }
 
         // A command that breaks a rule throws LayoutException and leaves the layout as it was.
         public T Execute<T>(T command) where T : LayoutCommand
         {
+            EndPreview();
             var before = Layout.Clone();
             try { command.Apply(Layout); }
             catch { Layout = before; throw; }
@@ -256,7 +288,8 @@ namespace Handyman
 
         public void Undo()
         {
-            if (!CanUndo) return;
+            if (!CanUndo) { if (EndPreview()) Changed?.Invoke(); return; }
+            EndPreview();
             applied--;
             var l = start.Clone();
             for (int i = 0; i < applied; i++) commands[i].Apply(l);
@@ -266,7 +299,8 @@ namespace Handyman
 
         public void Redo()
         {
-            if (!CanRedo) return;
+            if (!CanRedo) { if (EndPreview()) Changed?.Invoke(); return; }
+            EndPreview();
             commands[applied++].Apply(Layout);
             Changed?.Invoke();
         }

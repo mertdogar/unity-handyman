@@ -1,7 +1,7 @@
 {
   "name": "com.mertdogar.handyman",
   "version": "0.1.0",
-  "displayName": "Handyman — Procedural Building",
+  "displayName": "Handyman \u2014 Procedural Building",
   "description": "Procedural building at runtime: draw connected walls, cut windows and doors, and place furniture, plants and other objects from a catalog.",
   "unity": "6000.0",
   "license": "MIT",
@@ -13,5 +13,14 @@
     "type": "git",
     "url": "https://github.com/mertdogar/unity-handyman.git"
   },
-  "keywords": ["walls", "building", "procedural", "level editor", "furniture"]
+  "keywords": [
+    "walls",
+    "building",
+    "procedural",
+    "level editor",
+    "furniture"
+  ],
+  "dependencies": {
+    "com.unity.inputsystem": "1.11.2"
+  }
 }
