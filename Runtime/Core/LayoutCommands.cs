@@ -244,6 +244,8 @@ namespace Handyman
         public bool CanUndo => applied > 0;
         public bool CanRedo => applied < commands.Count;
         public bool IsPreviewing => committed != null;
+        // The layout without the preview: what Undo, Save and counts should see.
+        public Layout Committed => committed ?? Layout;
         public IEnumerable<LayoutCommand> Applied => commands.Take(applied);
 
         // Shows what a command would do without recording it, e.g. while dragging. Each preview replaces the

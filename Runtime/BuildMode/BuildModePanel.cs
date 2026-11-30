@@ -182,25 +182,28 @@ namespace Handyman
             {
                 case SelectionKind.Wall:
                     var w = l.Walls.FirstOrDefault(x => x.Id == s.Id);
-                    return w == null ? "" : $"Wall {w.Id}: {w.Length:0.00} m long, {w.Height:0.0} m high, {w.Thickness:0.00} m thick\nArrows move (Shift 0.1 m) · +/- height · [ ] thickness · Delete";
+                    return w == null ? "" : $"Wall: {w.Length:0.00} m long, {w.Height:0.0} m high, {w.Thickness:0.00} m thick\nArrows move (Shift 0.1 m) · +/- height · [ ] thickness · Delete";
                 case SelectionKind.Node:
                     var n = l.Nodes.FirstOrDefault(x => x.Id == s.Id);
-                    return n == null ? "" : $"Node {n.Id} at ({n.Position.x:0.0}, {n.Position.y:0.0}), {l.WallsAt(n).Count()} walls\nDrag onto another node or wall to connect · Arrows move · Delete removes its walls";
+                    return n == null ? "" : $"Node at ({n.Position.x:0.0}, {n.Position.y:0.0}), {Count(l.WallsAt(n).Count(), "wall")}\nDrag onto another node or wall to connect · Arrows move · Delete removes its walls";
                 case SelectionKind.Opening:
                     var o = SelectedOpening();
                     if (o == null) return "";
                     var shape = o.Shape;
                     return o.Kind == OpeningKind.Door
-                        ? $"Door {o.Id}: {controller.View.GetDoorState(o.Id)}, {shape.Width:0.0} × {shape.Height:0.0} m\n←/→ slide · ↑/↓ height · [ ] width · T open/close · H hinge side · J swing · Delete"
-                        : $"Window {o.Id}: {shape.Width:0.0} × {shape.Height:0.0} m, sill {shape.Sill:0.0} m\n←/→ slide · ↑/↓ sill · +/- height · [ ] width · Delete";
+                        ? $"Door: {controller.View.GetDoorState(o.Id)}, {shape.Width:0.0} × {shape.Height:0.0} m\n←/→ slide · ↑/↓ height · [ ] width · T open/close · H hinge side · J swing · Delete"
+                        : $"Window: {shape.Width:0.0} × {shape.Height:0.0} m, sill {shape.Sill:0.0} m\n←/→ slide · ↑/↓ sill · +/- height · [ ] width · Delete";
                 case SelectionKind.PlacedObject:
                     var po = l.Objects.FirstOrDefault(x => x.Id == s.Id);
                     var item = po != null && controller.View.Catalog ? controller.View.Catalog.Find(po.PlaceableId) : null;
-                    return po == null ? "" : $"{(item != null && !string.IsNullOrEmpty(item.displayName) ? item.displayName : po.PlaceableId)} ({po.Id}), {po.Rotation:0}°, {ScaleText(po.Scale)}, {po.Elevation:0.00} m up\nDrag or arrows move · PgUp/PgDn raise/lower · Z/X rotate · +/- scale · Cmd/Ctrl+D duplicate · Delete";
+                    return po == null ? "" : $"{(item != null && !string.IsNullOrEmpty(item.displayName) ? item.displayName : po.PlaceableId)}, {po.Rotation:0}°, {ScaleText(po.Scale)}, {po.Elevation:0.00} m up\nDrag or arrows move · PgUp/PgDn raise/lower · Z/X rotate · +/- scale · Cmd/Ctrl+D duplicate · Delete";
                 default:
-                    return $"{l.Walls.Count} walls · {l.Walls.Sum(x => x.Openings.Count)} openings · {l.Objects.Count} objects\nNothing selected: arrows pan the camera";
+                    var c = controller.View.History.Committed;
+                    return $"{Count(c.Walls.Count, "wall")} · {Count(c.Walls.Sum(x => x.Openings.Count), "opening")} · {Count(c.Objects.Count, "object")}\nNothing selected: arrows pan the camera";
             }
         }
+
+        static string Count(int n, string noun) => $"{n} {noun}{(n == 1 ? "" : "s")}";
 
         static string ScaleText(Vector3 s) =>
             Mathf.Approximately(s.x, s.y) && Mathf.Approximately(s.y, s.z) ? $"scale {s.x:0.00}" : $"scale {s.x:0.00} × {s.y:0.00} × {s.z:0.00}";

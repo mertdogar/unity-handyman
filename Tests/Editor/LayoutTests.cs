@@ -344,7 +344,9 @@ namespace Handyman.Tests
             h.Preview(new MoveNode(node, new Vector2(5, 0), connect: false));
             Assert.AreEqual(5f, L.GetWall(w).Length, 1e-4, "each preview starts from the committed layout");
             Assert.AreEqual(1, h.Applied.Count());
+            Assert.AreEqual(4f, h.Committed.GetWall(w).Length, 1e-4, "the committed layout ignores the preview");
             h.CancelPreview();
+            Assert.AreSame(h.Layout, h.Committed);
             Assert.AreEqual(4f, L.GetWall(w).Length, 1e-4);
         }
 
