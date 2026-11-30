@@ -78,6 +78,7 @@ namespace Handyman
 
         Transform handles;
         MaterialPropertyBlock block;
+        readonly List<Renderer> tinted = new();
 
         void Awake()
         {
@@ -636,6 +637,8 @@ namespace Handyman
         {
             if (!view) return;
             if (!SelectionExists()) { Selection = Selection.None; Changed(); }
+            foreach (var r in tinted) if (r) r.SetPropertyBlock(null);
+            tinted.Clear();
             if (handles) Destroy(handles.gameObject);
             if (Active)
             {
@@ -683,6 +686,7 @@ namespace Handyman
             block.SetColor("_Color", c);
             r.SetPropertyBlock(block);
             block.Clear();
+            tinted.Add(r);
         }
 
         Vector2 Snap(Vector2 v) => new(Mathf.Round(v.x / grid) * grid, Mathf.Round(v.y / grid) * grid);
