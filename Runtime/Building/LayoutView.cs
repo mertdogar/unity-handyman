@@ -260,7 +260,12 @@ namespace Handyman
                 b.openingIds.Add(o.Id);
                 float mid = o.Shape.Offset + o.Shape.Width / 2;
                 Vector3 hole = new(0, o.Bottom + o.Shape.Height / 2, mid), holeSize = new(w.Thickness, o.Shape.Height, o.Shape.Width);
-                if (o.Kind == OpeningKind.Window)
+                if (o.Kind == OpeningKind.Window && style && style.windowPrefab)
+                {
+                    Fit(style.windowPrefab, ot, hole, holeSize, keepDepth: false, mirror: false);
+                    AddBox(ot.gameObject, hole, holeSize);
+                }
+                else if (o.Kind == OpeningKind.Window)
                 {
                     var m = new BoxMesh();
                     m.Add(hole, new Vector3(w.Thickness * 0.25f, o.Shape.Height, o.Shape.Width), 0);
@@ -284,11 +289,18 @@ namespace Handyman
             var pivot = new GameObject("Hinge").transform;
             pivot.SetParent(ot, false);
             pivot.localPosition = new Vector3(0, 0, o.Shape.HingeAtEnd ? o.Shape.Offset + o.Shape.Width : o.Shape.Offset);
-            var panel = new GameObject("Panel");
-            panel.transform.SetParent(pivot, false);
-            var m = new BoxMesh();
-            m.Add(new Vector3(0, o.Shape.Height / 2, (o.Shape.HingeAtEnd ? -1 : 1) * o.Shape.Width / 2), new Vector3(0.05f, o.Shape.Height - 0.01f, o.Shape.Width - 0.02f));
-            Render(panel, m, o.Id, meshes, Mat(style ? style.door : null));
+            Vector3 leaf = new(0, o.Shape.Height / 2, (o.Shape.HingeAtEnd ? -1 : 1) * o.Shape.Width / 2);
+            if (style && style.doorFramePrefab) Fit(style.doorFramePrefab, ot, hole, holeSize, keepDepth: false, mirror: false);
+            if (style && style.doorPrefab)
+                Fit(style.doorPrefab, pivot, leaf, new Vector3(holeSize.x, o.Shape.Height - 0.01f, o.Shape.Width - 0.02f), keepDepth: true, mirror: o.Shape.HingeAtEnd);
+            else
+            {
+                var panel = new GameObject("Panel");
+                panel.transform.SetParent(pivot, false);
+                var m = new BoxMesh();
+                m.Add(leaf, new Vector3(0.05f, o.Shape.Height - 0.01f, o.Shape.Width - 0.02f));
+                Render(panel, m, o.Id, meshes, Mat(style ? style.door : null));
+            }
 
             var d = previous.TryGetValue(o.Id, out var old) ? old : new Door();
             d.pivot = pivot;
@@ -345,6 +357,40 @@ namespace Handyman
             objects.Remove(id);
             if (b.go) Despawning?.Invoke(b.go.GetComponent<LayoutElement>());
             Discard(b.go);
+        }
+
+        // Instantiates a model so its renderers' bounds fill `size` around `center`. Sizes are in wall space
+        // (X through the wall, Z along it); the model's own X runs along the wall. `keepDepth` keeps the model's
+        // own depth unless it's thicker than the wall; `mirror` flips it along the wall.
+        static void Fit(GameObject prefab, Transform parent, Vector3 center, Vector3 size, bool keepDepth, bool mirror)
+        {
+            var holder = new GameObject(prefab.name).transform;
+            holder.SetParent(parent, false);
+            holder.localPosition = center;
+            holder.localRotation = Quaternion.Euler(0, -90, 0);
+            var go = Instantiate(prefab, holder, false);
+
+            var bounds = new Bounds();
+            bool any = false;
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                var toHolder = holder.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                var lb = r.localBounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = toHolder.MultiplyPoint3x4(lb.center + Vector3.Scale(lb.extents, new Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1) * 2 - Vector3.one));
+                    if (any) bounds.Encapsulate(corner); else { bounds = new Bounds(corner, Vector3.zero); any = true; }
+                }
+            }
+            if (!any) return;
+
+            static float Ratio(float target, float actual) => actual > 1e-4f ? target / actual : 1;
+            // Model X runs along the wall (wall Z), model Z through it (wall X).
+            float depth = Ratio(size.x, bounds.size.z);
+            var scale = new Vector3(Ratio(size.z, bounds.size.x), Ratio(size.y, bounds.size.y), keepDepth ? Mathf.Min(1, depth) : depth);
+            if (mirror) scale.x = -scale.x;
+            go.transform.localPosition -= bounds.center;
+            holder.localScale = scale;
         }
 
         static Transform Child(Transform parent, string id, LayoutElementKind kind)

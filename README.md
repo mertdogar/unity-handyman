@@ -51,7 +51,7 @@ history.Rules.Add((command, before, after) =>
 
 ## Showing a layout in the scene
 
-1. Create a **Wall Style** (Assets → Create → Handyman → Wall Style) and assign wall, glass, sill and door materials. Any render pipeline works; empty slots use the pipeline's default material.
+1. Create a **Wall Style** (Assets → Create → Handyman → Wall Style) and assign wall, glass, sill and door materials. Any render pipeline works; empty slots use the pipeline's default material. To use your own models, also assign a **Window Prefab** (replaces the glass and sill), a **Door Prefab** (the leaf that swings) and a **Door Frame Prefab** (stays in the doorway). Each is stretched so its renderers' bounds fill the opening, whatever its size. Author them with X along the wall, Y up and Z through it, hinge the door leaf on its -X side (it's mirrored for doors hinged at the other end), and leave colliders off.
 2. Create a **Catalog** (Assets → Create → Handyman → Catalog) and add your placeables: id, prefab, footprint size, and whether it sits against walls.
 3. Add a `LayoutView` to an empty GameObject and assign both. Layout coordinates are that GameObject's local floor plane.
 

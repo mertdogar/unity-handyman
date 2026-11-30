@@ -228,6 +228,91 @@ namespace Handyman.Tests
             finally { Object.DestroyImmediate(lampPrefab); }
         }
 
+        // A style whose models are unit cubes, so fitted sizes are easy to check.
+        WallStyle ModelStyle(bool window = false, bool door = false, bool frame = false)
+        {
+            var style = ScriptableObject.CreateInstance<WallStyle>();
+            GameObject Cube(string name)
+            {
+                var c = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                c.name = name;
+                Object.DestroyImmediate(c.GetComponent<Collider>());
+                models.Add(c);
+                return c;
+            }
+            if (window) style.windowPrefab = Cube("WindowModel");
+            if (door) style.doorPrefab = Cube("DoorModel");
+            if (frame) style.doorFramePrefab = Cube("FrameModel");
+            models.Add(style);
+            view.DefaultStyle = style;
+            return style;
+        }
+
+        readonly System.Collections.Generic.List<Object> models = new();
+
+        [TearDown]
+        public void DestroyModels()
+        {
+            foreach (var m in models) Object.DestroyImmediate(m);
+            models.Clear();
+        }
+
+        static Bounds WorldBounds(GameObject go)
+        {
+            var rs = go.GetComponentsInChildren<Renderer>();
+            var b = rs[0].bounds;
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            return b;
+        }
+
+        [Test]
+        public void AWindowModelFillsTheOpeningInsteadOfTheGeneratedGlass()
+        {
+            ModelStyle(window: true);
+            var w = H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f)).WallId;
+            var id = H.Execute(new AddOpening(w, OpeningKind.Window, new OpeningShape { Offset = 1, Width = 1.2f, Height = 1, Sill = 0.9f })).OpeningId;
+            var window = view.GetInstance(id);
+            var renderers = window.GetComponentsInChildren<Renderer>();
+            Assert.AreEqual(1, renderers.Length, "only the model, no generated glass or sill");
+            var b = WorldBounds(window);
+            Assert.AreEqual(1.6f, b.center.x, 1e-4, "centred in the hole");
+            Assert.AreEqual(1.4f, b.center.y, 1e-4);
+            Assert.AreEqual(0f, b.center.z, 1e-4);
+            Assert.AreEqual(1.2f, b.size.x, 1e-4);
+            Assert.AreEqual(1f, b.size.y, 1e-4);
+            Assert.AreEqual(0.2f, b.size.z, 1e-4);
+        }
+
+        [Test]
+        public void ADoorModelSwingsOnTheHingeAndAFrameStaysInTheDoorway()
+        {
+            ModelStyle(door: true, frame: true);
+            var d = WallWithDoor();
+            var door = view.GetInstance(d);
+            var leaf = door.GetComponentsInChildren<Renderer>().Single(r => r.name.StartsWith("DoorModel"));
+            var frame = door.GetComponentsInChildren<Renderer>().Single(r => r.name.StartsWith("FrameModel"));
+            Assert.IsTrue(leaf.transform.IsChildOf(door.transform.Find("Hinge")), "the leaf turns with the hinge");
+            Assert.IsFalse(frame.transform.IsChildOf(door.transform.Find("Hinge")));
+            Assert.AreEqual(1f, frame.bounds.size.x, 1e-4, "the frame fills the doorway's width");
+            Assert.AreEqual(2.1f, frame.bounds.size.y, 1e-4);
+
+            float closedWidth = leaf.bounds.size.x;
+            view.OpenDoor(d);
+            view.StepDoors(1);
+            Assert.Less(leaf.bounds.size.x, closedWidth / 2, "an open leaf stands across the wall");
+        }
+
+        [Test]
+        public void ADoorHingedAtTheEndMirrorsItsModel()
+        {
+            ModelStyle(door: true);
+            var w = H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f)).WallId;
+            var d = H.Execute(new AddOpening(w, OpeningKind.Door, new OpeningShape { Offset = 1, Width = 1, Height = 2.1f, HingeAtEnd = true })).OpeningId;
+            var leaf = view.GetInstance(d).GetComponentsInChildren<Renderer>().Single(r => r.name.StartsWith("DoorModel"));
+            Assert.Less(leaf.transform.parent.localScale.x, 0);
+            Assert.AreEqual(1.5f, leaf.bounds.center.x, 0.02f, "still fills the doorway");
+        }
+
         [Test]
         public void WallsWithAnUnknownStyleAreReported()
         {
