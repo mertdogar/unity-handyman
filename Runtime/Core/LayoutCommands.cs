@@ -238,6 +238,8 @@ namespace Handyman
 
         public Layout Layout { get; private set; }
         public event System.Action Changed;
+        // A new edit was executed and recorded. Not raised for previews, undo or redo.
+        public event System.Action<LayoutCommand> Executed;
         // Checked on Execute and Preview, after the built-in rules. Undo and Redo replay recorded edits unchecked.
         public List<LayoutRule> Rules { get; } = new();
 
@@ -295,6 +297,7 @@ namespace Handyman
             commands.Add(command);
             applied++;
             Changed?.Invoke();
+            Executed?.Invoke(command);
             return command;
         }
 

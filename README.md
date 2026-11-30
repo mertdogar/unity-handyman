@@ -88,6 +88,21 @@ Where the JSON is stored (a file, PlayerPrefs, a server) is up to your game. Fil
   "scale": { "x": 1.0, "y": 1.0, "z": 1.0 } }
 ```
 
+## Sending and replaying edits
+
+Commands are deterministic: the same commands executed in the same order on the same layout give the same layout, ids included. `Executed` reports each new edit (not previews, undo or redo), and `LayoutCommandJson` turns commands into versioned JSON and back. Together they let you send edits to other players, have a server check them against its own game rules, or keep a log:
+
+```csharp
+history.Executed += command => network.Send(LayoutCommandJson.ToJson(command));
+// on every other peer, starting from the same layout:
+history.Execute(LayoutCommandJson.FromJson(message));
+
+string log = LayoutCommandJson.ToJson(history.Applied);              // everything since the start
+foreach (var c in LayoutCommandJson.FromJsonList(log)) other.Execute(c);
+```
+
+Undo and redo are local: they don't raise `Executed`. To share one, send the full layout with `Save()`. A command is about 450 characters of JSON, since every field is written.
+
 ## Build mode
 
 Add to the GameObject that has the `LayoutView`:
