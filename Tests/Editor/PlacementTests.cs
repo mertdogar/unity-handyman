@@ -20,12 +20,12 @@ namespace Handyman.Tests
         [Test]
         public void AgainstWallItemsSitFlushOnTheCursorsSideFacingAway()
         {
-            var (inside, rotIn) = Placement.Place(layout, Shelf, new Vector2(0.4f, 3), 0, 1, 0.25f, false);
+            var (inside, rotIn) = Placement.Place(layout, Shelf, new Vector2(0.4f, 3), 0, Vector3.one, 0.25f, false);
             Assert.AreEqual(0.1f + 0.2f + 0.01f, inside.x, 1e-4);
             Assert.AreEqual(3f, inside.y, 1e-4);
             Assert.AreEqual(90f, rotIn, 1e-3);
 
-            var (outside, rotOut) = Placement.Place(layout, Shelf, new Vector2(-0.4f, 3), 0, 1, 0.25f, false);
+            var (outside, rotOut) = Placement.Place(layout, Shelf, new Vector2(-0.4f, 3), 0, Vector3.one, 0.25f, false);
             Assert.AreEqual(-0.31f, outside.x, 1e-4);
             Assert.AreEqual(-90f, rotOut, 1e-3);
         }
@@ -33,14 +33,14 @@ namespace Handyman.Tests
         [Test]
         public void AgainstWallItemsStayWithinTheWallsLength()
         {
-            var (p, _) = Placement.Place(layout, Shelf, new Vector2(0.3f, 0.1f), 0, 1, 0.25f, false);
+            var (p, _) = Placement.Place(layout, Shelf, new Vector2(0.3f, 0.1f), 0, Vector3.one, 0.25f, false);
             Assert.AreEqual(0.5f, p.y, 1e-4);
         }
 
         [Test]
         public void FreeStandingItemsSnapToTheGridAndKeepTheirRotation()
         {
-            var (p, rot) = Placement.Place(layout, Table, new Vector2(2.13f, 1.4f), 30, 1, 0.25f, false);
+            var (p, rot) = Placement.Place(layout, Table, new Vector2(2.13f, 1.4f), 30, Vector3.one, 0.25f, false);
             Assert.AreEqual(new Vector2(2.25f, 1.5f), p);
             Assert.AreEqual(30f, rot);
         }
@@ -49,7 +49,15 @@ namespace Handyman.Tests
         public void FreePlacementSkipsSnapping()
         {
             var raw = new Vector2(0.37f, 3.11f);
-            Assert.AreEqual(raw, Placement.Place(layout, Shelf, raw, 10, 1, 0.25f, true).position);
+            Assert.AreEqual(raw, Placement.Place(layout, Shelf, raw, 10, Vector3.one, 0.25f, true).position);
+        }
+
+        [Test]
+        public void StretchedItemsUseTheirScaledDepthAndWidth()
+        {
+            var (p, _) = Placement.Place(layout, Shelf, new Vector2(0.4f, 0.1f), 0, new Vector3(2, 1, 1.5f), 0.25f, false);
+            Assert.AreEqual(0.1f + 0.3f + 0.01f, p.x, 1e-4, "depth 0.4 × 1.5");
+            Assert.AreEqual(1f, p.y, 1e-4, "half width 1 × 2 / 2 keeps it inside the wall");
         }
 
         [Test]

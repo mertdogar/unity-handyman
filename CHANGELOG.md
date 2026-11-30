@@ -12,4 +12,6 @@
 - Edit previews: `LayoutHistory.Preview` / `CancelPreview`, so drags record one undo step.
 - Build mode (`Handyman.BuildMode`): `BuildModeController` with Select, Wall, Window, Door and Object tools, `BuildInput` default actions, `BuildModePanel` (UI Toolkit) and `BuildCamera`.
 - `Placement` rule for against-wall placeables.
+- Placed objects have an elevation above the floor and a per-axis scale (`Vector3`). Layout JSON is now version 2; version 1 files still load.
+- Build mode: PgUp/PgDn raise and lower the selected object.
 - "Furnished House" sample: 26 furniture and plant placeables with thumbnails, a URP wall style, a starter layout, a walking character and save/load.

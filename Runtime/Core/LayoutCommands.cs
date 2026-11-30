@@ -177,19 +177,21 @@ namespace Handyman
     {
         public readonly string PlaceableId;
         public readonly Vector2 Position;
-        public readonly float Rotation, Scale;
+        public readonly float Rotation, Elevation;
+        public readonly Vector3 Scale;
         public string ObjectId { get; private set; }
 
-        public PlaceObject(string placeableId, Vector2 position, float rotation = 0, float scale = 1)
+        // scale defaults to (1, 1, 1).
+        public PlaceObject(string placeableId, Vector2 position, float rotation = 0, Vector3? scale = null, float elevation = 0)
         {
-            PlaceableId = placeableId; Position = position; Rotation = rotation; Scale = scale;
+            PlaceableId = placeableId; Position = position; Rotation = rotation; Scale = scale ?? Vector3.one; Elevation = elevation;
         }
 
         internal override void Apply(Layout layout)
         {
             if (string.IsNullOrWhiteSpace(PlaceableId)) throw new LayoutException("A placed object needs a placeable id");
-            if (Scale <= 0) throw new LayoutException("Scale must be positive");
-            var o = new PlacedObject(layout.NewId("object"), PlaceableId, Position, Rotation, Scale);
+            PlacedObject.Check(Scale, Elevation);
+            var o = new PlacedObject(layout.NewId("object"), PlaceableId, Position, Elevation, Rotation, Scale);
             layout.objects.Add(o);
             ObjectId = o.Id;
         }
@@ -199,18 +201,19 @@ namespace Handyman
     {
         public readonly string ObjectId;
         public readonly Vector2 Position;
-        public readonly float Rotation, Scale;
+        public readonly float Rotation, Elevation;
+        public readonly Vector3 Scale;
 
-        public SetObjectTransform(string objectId, Vector2 position, float rotation, float scale)
+        public SetObjectTransform(string objectId, Vector2 position, float rotation, Vector3 scale, float elevation)
         {
-            ObjectId = objectId; Position = position; Rotation = rotation; Scale = scale;
+            ObjectId = objectId; Position = position; Rotation = rotation; Scale = scale; Elevation = elevation;
         }
 
         internal override void Apply(Layout layout)
         {
-            if (Scale <= 0) throw new LayoutException("Scale must be positive");
+            PlacedObject.Check(Scale, Elevation);
             var o = layout.GetObject(ObjectId);
-            o.Position = Position; o.Rotation = Rotation; o.Scale = Scale;
+            o.Position = Position; o.Rotation = Rotation; o.Scale = Scale; o.Elevation = Elevation;
         }
     }
 

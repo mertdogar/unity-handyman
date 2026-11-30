@@ -209,9 +209,9 @@ namespace Handyman
             if (!p.prefab) throw new LayoutException($"Placeable \"{p.id}\" has no prefab");
             var go = Instantiate(p.prefab, built, false);
             go.name = o.Id;
-            go.transform.localPosition = new Vector3(o.Position.x, 0, o.Position.y);
+            go.transform.localPosition = new Vector3(o.Position.x, o.Elevation, o.Position.y);
             go.transform.localRotation = Quaternion.Euler(0, o.Rotation, 0);
-            go.transform.localScale = p.prefab.transform.localScale * o.Scale;
+            go.transform.localScale = Vector3.Scale(p.prefab.transform.localScale, o.Scale);
             var el = go.AddComponent<LayoutElement>();
             el.Kind = LayoutElementKind.PlacedObject;
             el.Id = o.Id;

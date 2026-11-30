@@ -63,11 +63,22 @@ namespace Handyman
         public string Id { get; }
         public string PlaceableId { get; }
         public Vector2 Position { get; internal set; }
+        // Metres above the layout's floor plane, e.g. a monitor standing on a desk.
+        public float Elevation { get; internal set; }
+        // Yaw in degrees.
         public float Rotation { get; internal set; }
-        public float Scale { get; internal set; }
-        internal PlacedObject(string id, string placeableId, Vector2 position, float rotation, float scale)
+        // Multiplies the prefab's own scale, per axis.
+        public Vector3 Scale { get; internal set; }
+        internal PlacedObject(string id, string placeableId, Vector2 position, float elevation, float rotation, Vector3 scale)
         {
-            Id = id; PlaceableId = placeableId; Position = position; Rotation = rotation; Scale = scale;
+            Id = id; PlaceableId = placeableId; Position = position; Elevation = elevation; Rotation = rotation; Scale = scale;
+        }
+
+        internal static void Check(Vector3 scale, float elevation)
+        {
+            if (!(scale.x > 0 && scale.y > 0 && scale.z > 0) || float.IsInfinity(scale.x) || float.IsInfinity(scale.y) || float.IsInfinity(scale.z))
+                throw new LayoutException($"Scale must be positive on every axis, got {scale}");
+            if (float.IsNaN(elevation) || float.IsInfinity(elevation)) throw new LayoutException("Elevation must be a finite number");
         }
     }
 
@@ -129,7 +140,7 @@ namespace Handyman
                 cw.openings.AddRange(w.openings.Select(o => new Opening(o.Id, o.Kind, o.Shape)));
                 c.walls.Add(cw);
             }
-            c.objects.AddRange(objects.Select(o => new PlacedObject(o.Id, o.PlaceableId, o.Position, o.Rotation, o.Scale)));
+            c.objects.AddRange(objects.Select(o => new PlacedObject(o.Id, o.PlaceableId, o.Position, o.Elevation, o.Rotation, o.Scale)));
             return c;
         }
 

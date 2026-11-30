@@ -260,15 +260,17 @@ namespace Handyman
                     var o = Layout.GetObject(Selection.Id);
                     if (command && input.Pressed("Duplicate"))
                     {
-                        var c = new PlaceObject(o.PlaceableId, o.Position + CameraAxis(Vector3.right) * grid, o.Rotation, o.Scale);
+                        var c = new PlaceObject(o.PlaceableId, o.Position + CameraAxis(Vector3.right) * grid, o.Rotation, o.Scale, o.Elevation);
                         if (Run(c)) Select(new Selection(SelectionKind.PlacedObject, c.ObjectId));
                         return;
                     }
-                    if (arrow == Vector2.zero && turn == 0 && grow == 0) break;
+                    int lift = (input.Pressed("Raise") ? 1 : 0) - (input.Pressed("Lower") ? 1 : 0);
+                    if (arrow == Vector2.zero && turn == 0 && grow == 0 && lift == 0) break;
                     Vector2 pos = o.Position + arrow * (fine ? 0.05f : objectGrid);
                     float rot = Mathf.Repeat(o.Rotation + turn * (fine ? 15 : 45), 360);
-                    float scale = Mathf.Clamp(o.Scale * (grow > 0 ? 1.1f : grow < 0 ? 1 / 1.1f : 1), 0.3f, 4f);
-                    Run(new SetObjectTransform(o.Id, pos, rot, scale));
+                    Vector3 scale = o.Scale * (grow > 0 ? 1.1f : grow < 0 ? 1 / 1.1f : 1);
+                    float elevation = o.Elevation + lift * (fine ? 0.01f : 0.05f);
+                    Run(new SetObjectTransform(o.Id, pos, rot, scale, elevation));
                     break;
                 }
             }
@@ -402,7 +404,7 @@ namespace Handyman
                     var p = view.Catalog ? view.Catalog.Find(o.PlaceableId) : null;
                     if (p == null) return null;
                     var (pos, rot) = Placement.Place(Layout, p, ground + dragOffset, o.Rotation, o.Scale, objectGrid, fine);
-                    return new SetObjectTransform(o.Id, pos, rot, o.Scale);
+                    return new SetObjectTransform(o.Id, pos, rot, o.Scale, o.Elevation);
                 }
             }
             return null;
@@ -497,7 +499,7 @@ namespace Handyman
             if (overUI || ActivePlaceable == null) { ClearPreview(); return; }
             var hit = HitWall(ro, rd);
             var raw = hit != null ? hit.Value.floor : ground;
-            var (pos, rot) = Placement.Place(Layout, ActivePlaceable, raw, placeRotation, 1, objectGrid, free);
+            var (pos, rot) = Placement.Place(Layout, ActivePlaceable, raw, placeRotation, Vector3.one, objectGrid, free);
             var place = new PlaceObject(ActivePlaceable.id, pos, rot);
             if (!down) { if (!Preview(place, $"place {place.PlaceableId} {pos} {rot}")) ClearPreview(); return; }
             previewKey = null;

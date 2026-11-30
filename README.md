@@ -62,7 +62,12 @@ string json = view.Save();      // or LayoutJson.ToJson(history.Layout)
 view.Load(json);                // replaces the layout and starts a fresh undo history
 ```
 
-Where the JSON is stored (a file, PlayerPrefs, a server) is up to your game. Files carry `"version": 1`. Loading checks every reference and rule and throws `LayoutException` rather than repairing a broken file, and newly created ids never collide with loaded ones. Positions are metres on the floor plane: `x`, and `y` for the scene's Z axis.
+Where the JSON is stored (a file, PlayerPrefs, a server) is up to your game. Files carry `"version": 2`; version 1 files still load (placed objects get elevation 0 and their single scale on all three axes). Loading checks every reference and rule and throws `LayoutException` rather than repairing a broken file, and newly created ids never collide with loaded ones. Positions are metres on the floor plane: `x`, and `y` for the scene's Z axis. A placed object also has an `elevation` above that floor, a yaw `rotation` in degrees, and a per-axis `scale` multiplying the prefab's own scale:
+
+```json
+{ "id": "object-12", "placeable": "monitor", "x": 4.0, "y": 3.5, "elevation": 0.92, "rotation": 90.0,
+  "scale": { "x": 1.0, "y": 1.0, "z": 1.0 } }
+```
 
 ## Build mode
 
@@ -85,7 +90,7 @@ Default controls (rebind by assigning your own InputActionAsset with the action 
 | Tools | 1 Select · 2 Wall · 3 Window · 4 Door · 5 Object |
 | Wall | click to start, click each corner; Shift for any angle; ending on a wall connects and ends the chain; Esc or right-click stops |
 | Select | click wall / opening / object / node; drag to move; drop a node on another node or a wall to connect |
-| Edit selection | arrows move (Shift finer) · +/- height or scale · [ ] thickness or width · Z/X rotate · T open/close door · H hinge side · J swing · Cmd/Ctrl+D duplicate · Delete |
+| Edit selection | arrows move (Shift finer) · PgUp/PgDn raise or lower an object · +/- height or scale · [ ] thickness or width · Z/X rotate · T open/close door · H hinge side · J swing · Cmd/Ctrl+D duplicate · Delete |
 | Undo | Cmd/Ctrl+Z, add Shift to redo |
 | Camera | right-drag or Alt+drag orbit · scroll zoom · Shift+scroll, WASD or middle-drag pan · Q/E rotate · R/F zoom |
 

@@ -13,7 +13,7 @@ namespace Handyman
             "Point", "PointerDelta", "Click", "Orbit", "Pan", "Scroll", "Move", "Rotate", "Zoom",
             "Fine", "Alt", "Command", "NudgeUp", "NudgeDown", "NudgeLeft", "NudgeRight",
             "Delete", "Undo", "Duplicate", "RotateLeft", "RotateRight", "Grow", "Shrink", "Wider", "Narrower",
-            "ToggleDoor", "FlipHinge", "FlipSwing", "Tool1", "Tool2", "Tool3", "Tool4", "Tool5", "ToggleBuildMode", "Cancel",
+            "Raise", "Lower", "ToggleDoor", "FlipHinge", "FlipSwing", "Tool1", "Tool2", "Tool3", "Tool4", "Tool5", "ToggleBuildMode", "Cancel",
         };
 
         readonly Dictionary<string, InputAction> actions = new();
@@ -83,6 +83,8 @@ namespace Handyman
             Button("Shrink", "<Keyboard>/minus", "<Keyboard>/numpadMinus");
             Button("Wider", "<Keyboard>/rightBracket");
             Button("Narrower", "<Keyboard>/leftBracket");
+            Button("Raise", "<Keyboard>/pageUp");
+            Button("Lower", "<Keyboard>/pageDown");
             Button("ToggleDoor", "<Keyboard>/t");
             Button("FlipHinge", "<Keyboard>/h");
             Button("FlipSwing", "<Keyboard>/j");

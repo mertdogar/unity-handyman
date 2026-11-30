@@ -15,7 +15,8 @@ namespace Handyman.Tests
             h.Execute(new AddOpening(h.Layout.Walls.First(w => w.Id == front).Id, OpeningKind.Door,
                 new OpeningShape { Offset = 0.5f, Width = 0.9f, Height = 2.1f, HingeAtEnd = true, SwingFlipped = true }));
             h.Execute(new AddOpening(h.Layout.Walls[1].Id, OpeningKind.Window, new OpeningShape { Offset = 1, Width = 1.5f, Height = 1.2f, Sill = 0.9f }));
-            h.Execute(new PlaceObject("sofa", new Vector2(1.5f, 3.2f), 180, 1.25f));
+            h.Execute(new PlaceObject("sofa", new Vector2(1.5f, 3.2f), 180, new Vector3(1.25f, 1, 0.8f)));
+            h.Execute(new PlaceObject("monitor", new Vector2(4, 3.5f), 90, null, 0.92f));
             return h;
         }
 
@@ -33,7 +34,7 @@ namespace Handyman.Tests
         [Test]
         public void SavedFileIsVersioned()
         {
-            StringAssert.Contains("\"version\": 1", LayoutJson.ToJson(new Layout()));
+            StringAssert.Contains("\"version\": 2", LayoutJson.ToJson(new Layout()));
         }
 
         [Test]
@@ -67,8 +68,46 @@ namespace Handyman.Tests
         [Test]
         public void OtherVersionsAreRefused()
         {
-            var e = Assert.Throws<LayoutException>(() => LayoutJson.FromJson("{\"version\": 2}"));
-            StringAssert.Contains("version 2", e.Message);
+            var e = Assert.Throws<LayoutException>(() => LayoutJson.FromJson("{\"version\": 3}"));
+            StringAssert.Contains("version 3", e.Message);
+        }
+
+        [Test]
+        public void ElevationAndPerAxisScaleAreSaved()
+        {
+            var json = LayoutJson.ToJson(Furnished().Layout);
+            StringAssert.Contains("\"elevation\"", json);
+            var loaded = LayoutJson.FromJson(json);
+            Assert.AreEqual(new Vector3(1.25f, 1, 0.8f), loaded.Objects.Single(o => o.PlaceableId == "sofa").Scale);
+            Assert.AreEqual(0.92f, loaded.Objects.Single(o => o.PlaceableId == "monitor").Elevation, 1e-6);
+        }
+
+        [Test]
+        public void Version1FilesStillLoadWithUniformScaleOnTheFloor()
+        {
+            var json = Json(
+                "{'version':1,'nextId':5,",
+                "'nodes':[{'id':'node-1','x':0,'y':0},{'id':'node-2','x':4,'y':0}],",
+                "'walls':[{'id':'wall-3','start':'node-1','end':'node-2','thickness':0.2,'height':2.7,'style':'',",
+                "'openings':[{'id':'door-4','kind':'door','offset':1,'width':0.9,'height':2.1}]}],",
+                "'objects':[{'id':'object-5','placeable':'sofa','x':1.5,'y':2,'rotation':90,'scale':1.25}]}");
+            var layout = LayoutJson.FromJson(json);
+            var o = layout.Objects.Single();
+            Assert.AreEqual(new Vector3(1.25f, 1.25f, 1.25f), o.Scale);
+            Assert.AreEqual(0f, o.Elevation);
+            Assert.AreEqual(90f, o.Rotation);
+            Assert.AreEqual(1, layout.Walls.Single().Openings.Count);
+            StringAssert.Contains("\"version\": 2", LayoutJson.ToJson(layout));
+        }
+
+        [Test]
+        public void ObjectsWithoutAValidScaleAreRefused()
+        {
+            var json = Json(
+                "{'version':2,'nextId':1,'nodes':[],'walls':[],",
+                "'objects':[{'id':'object-1','placeable':'rug','x':0,'y':0,'elevation':0,'rotation':0,'scale':{'x':2,'y':0,'z':2}}]}");
+            var e = Assert.Throws<LayoutException>(() => LayoutJson.FromJson(json));
+            StringAssert.Contains("object-1", e.Message);
         }
 
         [Test]
@@ -138,7 +177,7 @@ namespace Handyman.Tests
                 var view = go.AddComponent<LayoutView>();
                 var styleless = Furnished();
                 styleless.Execute(new SetWall(styleless.Layout.Walls[1].Id, 0.25f, 3f));
-                styleless.Execute(new RemoveObject(styleless.Layout.Objects[0].Id));
+                foreach (var id in styleless.Layout.Objects.Select(o => o.Id).ToList()) styleless.Execute(new RemoveObject(id));
                 var json = LayoutJson.ToJson(styleless.Layout);
 
                 view.Load(json);

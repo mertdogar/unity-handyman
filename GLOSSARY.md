@@ -46,8 +46,12 @@ An entry in the catalog that can be placed into a layout, such as a sofa, a tree
 _Avoid_: Prop, asset, object, furniture, catalog item
 
 **Placed object**:
-One instance of a placeable in a layout, with its own position, rotation and scale.
+One instance of a placeable in a layout, with its own position on the floor, elevation, rotation and scale.
 _Avoid_: Prop, instance, object
+
+**Elevation**:
+How far a placed object sits above the layout's floor, in metres: a monitor on a desk, a sconce on a wall, a raised floor.
+_Avoid_: Height (a wall's or opening's size), y, altitude
 
 **Against-wall placeable**:
 A placeable whose back sits flush against the nearest wall face when placed.

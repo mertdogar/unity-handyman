@@ -143,12 +143,13 @@ namespace Handyman.Tests
         [Test]
         public void PlacedObjectsAreInstantiatedFromTheCatalog()
         {
-            var id = H.Execute(new PlaceObject("sofa", new Vector2(1, 2), 90, 2)).ObjectId;
+            prefab.transform.localScale = new Vector3(1, 1, 2);
+            var id = H.Execute(new PlaceObject("sofa", new Vector2(1, 2), 90, new Vector3(2, 3, 0.5f), 0.92f)).ObjectId;
             var o = Elements(LayoutElementKind.PlacedObject).Single();
             Assert.AreEqual(id, o.Id);
-            Assert.AreEqual(new Vector3(1, 0, 2), o.transform.localPosition);
+            Assert.AreEqual(new Vector3(1, 0.92f, 2), o.transform.localPosition);
             Assert.AreEqual(90f, o.transform.localEulerAngles.y, 1e-3);
-            Assert.AreEqual(2f, o.transform.localScale.x, 1e-5);
+            Assert.AreEqual(new Vector3(2, 3, 1), o.transform.localScale, "the prefab's own scale times the placed object's");
             Assert.NotNull(o.GetComponent<BoxCollider>(), "prefabs without colliders get a footprint box for picking");
         }
 

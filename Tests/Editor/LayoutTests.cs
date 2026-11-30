@@ -22,7 +22,7 @@ namespace Handyman.Tests
 
         internal static string Describe(Layout l) =>
             string.Join("|", l.Walls.Select(w => $"{w.Id}:{w.Start.Id}({w.Start.Position.x:0.##},{w.Start.Position.y:0.##})->{w.End.Id}({w.End.Position.x:0.##},{w.End.Position.y:0.##}) t{w.Thickness:0.###} h{w.Height:0.###} s{w.StyleId}[{string.Join(",", w.Openings.Select(o => $"{o.Id}:{o.Kind}@{o.Shape.Offset:0.##}w{o.Shape.Width:0.##}h{o.Shape.Height:0.##}s{o.Shape.Sill:0.##}{(o.Shape.HingeAtEnd ? "E" : "")}{(o.Shape.SwingFlipped ? "F" : "")}"))}]"))
-            + "#" + string.Join("|", l.Objects.Select(o => $"{o.Id}:{o.PlaceableId}({o.Position.x:0.##},{o.Position.y:0.##})r{o.Rotation:0}s{o.Scale:0.##}"));
+            + "#" + string.Join("|", l.Objects.Select(o => $"{o.Id}:{o.PlaceableId}({o.Position.x:0.##},{o.Position.y:0.##})e{o.Elevation:0.##}r{o.Rotation:0}s{o.Scale.x:0.##},{o.Scale.y:0.##},{o.Scale.z:0.##}"));
 
         // ---------- walls and junctions ----------
 
@@ -251,14 +251,27 @@ namespace Handyman.Tests
         public void ObjectsCanBePlacedMovedAndRemoved()
         {
             var id = h.Execute(new PlaceObject("sofa", new Vector2(1, 2), 90)).ObjectId;
-            h.Execute(new SetObjectTransform(id, new Vector2(2, 2), 180, 1.5f));
+            Assert.AreEqual(Vector3.one, L.GetObject(id).Scale);
+            Assert.AreEqual(0f, L.GetObject(id).Elevation);
+            h.Execute(new SetObjectTransform(id, new Vector2(2, 2), 180, new Vector3(2.21f, 4f, 2.24f), 0.92f));
             var o = L.GetObject(id);
             Assert.AreEqual(new Vector2(2, 2), o.Position);
             Assert.AreEqual(180f, o.Rotation);
-            Assert.AreEqual(1.5f, o.Scale);
+            Assert.AreEqual(new Vector3(2.21f, 4f, 2.24f), o.Scale);
+            Assert.AreEqual(0.92f, o.Elevation);
             h.Execute(new RemoveObject(id));
             Assert.AreEqual(0, L.Objects.Count);
             Assert.Throws<LayoutException>(() => h.Execute(new PlaceObject("", Vector2.zero)));
+        }
+
+        [Test]
+        public void ScaleMustBePositiveOnEveryAxisAndElevationFinite()
+        {
+            Assert.Throws<LayoutException>(() => h.Execute(new PlaceObject("rug", Vector2.zero, 0, new Vector3(1, 0, 1))));
+            Assert.Throws<LayoutException>(() => h.Execute(new PlaceObject("rug", Vector2.zero, 0, new Vector3(-1, 1, 1))));
+            Assert.Throws<LayoutException>(() => h.Execute(new PlaceObject("lamp", Vector2.zero, 0, null, float.NaN)));
+            Assert.DoesNotThrow(() => h.Execute(new PlaceObject("pond", Vector2.zero, 0, null, -0.3f)));
+            Assert.AreEqual(1, L.Objects.Count);
         }
 
         // ---------- history ----------

@@ -170,11 +170,14 @@ namespace Handyman
                 case SelectionKind.PlacedObject:
                     var po = l.Objects.FirstOrDefault(x => x.Id == s.Id);
                     var item = po != null && controller.View.Catalog ? controller.View.Catalog.Find(po.PlaceableId) : null;
-                    return po == null ? "" : $"{(item != null && !string.IsNullOrEmpty(item.displayName) ? item.displayName : po.PlaceableId)} ({po.Id}), {po.Rotation:0}°, scale {po.Scale:0.00}\nDrag or arrows move · Z/X rotate · +/- scale · Cmd/Ctrl+D duplicate · Delete";
+                    return po == null ? "" : $"{(item != null && !string.IsNullOrEmpty(item.displayName) ? item.displayName : po.PlaceableId)} ({po.Id}), {po.Rotation:0}°, {ScaleText(po.Scale)}, {po.Elevation:0.00} m up\nDrag or arrows move · PgUp/PgDn raise/lower · Z/X rotate · +/- scale · Cmd/Ctrl+D duplicate · Delete";
                 default:
                     return $"{l.Walls.Count} walls · {l.Walls.Sum(x => x.Openings.Count)} openings · {l.Objects.Count} objects\nNothing selected: arrows pan the camera";
             }
         }
+
+        static string ScaleText(Vector3 s) =>
+            Mathf.Approximately(s.x, s.y) && Mathf.Approximately(s.y, s.z) ? $"scale {s.x:0.00}" : $"scale {s.x:0.00} × {s.y:0.00} × {s.z:0.00}";
 
         string HelpText() => controller.Tool switch
         {
