@@ -21,12 +21,14 @@ namespace Handyman
         public override int GetHashCode() => HashCode.Combine(Kind, Id);
     }
 
-    // A dimension to show beside the layout, at a world position.
+    // A dimension to show beside the layout, at a world position. BuildModeText.Measure turns it into words.
     public readonly struct Measurement
     {
         public readonly Vector3 World;
-        public readonly string Text;
-        public Measurement(Vector3 world, string text) { World = world; Text = text; }
+        public readonly float Length;
+        // Degrees from the layout's +X axis, or NaN when no angle is shown.
+        public readonly float Angle;
+        public Measurement(Vector3 world, float length, float angle = float.NaN) { World = world; Length = length; Angle = angle; }
     }
 
     // Build mode: turns pointer and keyboard input into layout commands on a LayoutView. It never touches
@@ -46,6 +48,13 @@ namespace Handyman
 
         public float grid = 0.5f, fineStep = 0.1f, objectGrid = 0.25f, nodeSnapRadius = 0.35f, doorReach = 2.5f;
         public Color highlight = new(1f, 0.55f, 0.15f), handleColor = new(0.2f, 0.5f, 1f);
+        [Tooltip("The floor grid shown in Build mode. Its alpha is the 1 m lines' opacity; finer lines are fainter.")]
+        public bool showGrid = true;
+        public Color gridColor = new(1, 1, 1, 0.22f);
+        [Tooltip("How far from what the camera looks at the grid reaches before it fades out, in metres.")]
+        public float gridRadius = 12;
+        [Tooltip("Shown when a new wall joins an existing one and the chain ends.")]
+        public string joinedWallMessage = "Joined an existing wall; chain ended.";
 
         public LayoutView View => view;
         public bool Active { get; private set; }
@@ -67,11 +76,11 @@ namespace Handyman
         Vector2? drawStart;
         Vector2 drawEnd;
         readonly List<Measurement> measurements = new();
-        const float GridRadius = 12;
         MeshRenderer gridRenderer;
         Mesh gridMesh;
         Vector2 gridCenter = new(float.NaN, 0);
-        float gridStep;
+        float gridStep, gridBuiltRadius;
+        Color gridBuiltColor;
         float placeRotation;
         enum Drag { None, Node, Wall, Opening, Object }
         Drag drag; bool dragMoved; Vector2 dragOrigin, dragOffset; Vector2 pressScreen; LayoutCommand dragCommand;
@@ -488,7 +497,7 @@ namespace Handyman
             var end = Layout.FindNode(p, Layout.Epsilon);
             bool joins = end != null && Layout.WallsAt(end).Count() > 1;
             drawStart = joins ? null : p;
-            if (joins) Say("Joined an existing wall; chain ended.");
+            if (joins) Say(joinedWallMessage);
         }
 
         // Snap order: an existing node, then the grid (axis-locked to `start`), then onto a wall's centreline.
@@ -565,7 +574,7 @@ namespace Handyman
                 if (d.magnitude < Layout.MinWallLength) return;
                 float angle = Mathf.Repeat(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, 360);
                 float top = view.DefaultStyle ? view.DefaultStyle.height : 2.7f;
-                AddMeasurement((drawStart.Value + drawEnd) / 2, top + 0.2f, $"{d.magnitude:0.00} m" + (input.Held("Fine") ? $" · {angle:0}°" : ""));
+                AddMeasurement((drawStart.Value + drawEnd) / 2, top + 0.2f, d.magnitude, input.Held("Fine") ? angle : float.NaN);
                 return;
             }
             IEnumerable<Wall> walls = Enumerable.Empty<Wall>();
@@ -573,11 +582,11 @@ namespace Handyman
                 walls = Layout.WallsAt(node);
             else if (Selection.Kind == SelectionKind.Wall && Layout.Walls.FirstOrDefault(w => w.Id == Selection.Id) is { } wall)
                 walls = Layout.WallsAt(wall.Start).Concat(Layout.WallsAt(wall.End)).Distinct();
-            foreach (var w in walls) AddMeasurement((w.Start.Position + w.End.Position) / 2, w.Height + 0.2f, $"{w.Length:0.00} m");
+            foreach (var w in walls) AddMeasurement((w.Start.Position + w.End.Position) / 2, w.Height + 0.2f, w.Length);
         }
 
-        void AddMeasurement(Vector2 at, float height, string text) =>
-            measurements.Add(new Measurement(view.transform.TransformPoint(new Vector3(at.x, height, at.y)), text));
+        void AddMeasurement(Vector2 at, float height, float length, float angle = float.NaN) =>
+            measurements.Add(new Measurement(view.transform.TransformPoint(new Vector3(at.x, height, at.y)), length, angle));
 
         // A fading line grid on the layout's floor, centred on what the camera looks at.
         void UpdateGrid()
@@ -592,22 +601,24 @@ namespace Handyman
                 gridRenderer.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
                 gridRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            gridRenderer.enabled = true;
+            gridRenderer.enabled = showGrid;
+            if (!showGrid) return;
 
             var t = Cam.transform;
             Vector3 ro = view.transform.InverseTransformPoint(t.position), rd = view.transform.InverseTransformDirection(t.forward);
             Vector2 focus = rd.y < -0.05f ? XZ(ro + rd * (-ro.y / rd.y)) : XZ(ro);
             Vector2 center = new(Mathf.Round(focus.x), Mathf.Round(focus.y));
-            if (center == gridCenter && gridStep == grid) return;
-            gridCenter = center; gridStep = grid;
+            if (center == gridCenter && gridStep == grid && gridBuiltRadius == gridRadius && gridBuiltColor == gridColor) return;
+            gridCenter = center; gridStep = grid; gridBuiltRadius = gridRadius; gridBuiltColor = gridColor;
+            float radius = Mathf.Max(grid, gridRadius);
 
             var verts = new List<Vector3>();
             var colors = new List<Color>();
-            int n = Mathf.CeilToInt(GridRadius / grid);
+            int n = Mathf.CeilToInt(radius / grid);
             for (int i = -n; i <= n; i++)
             {
                 float o = i * grid;
-                float alpha = Mathf.Abs(o - Mathf.Round(o)) < 1e-4f ? 0.22f : 0.1f;
+                float alpha = gridColor.a * (Mathf.Abs(o - Mathf.Round(o)) < 1e-4f ? 1 : 0.45f);
                 for (int j = -n; j < n; j++)
                 {
                     float a = j * grid, b = a + grid;
@@ -619,8 +630,8 @@ namespace Handyman
                     foreach (var v in new[] { p, q })
                     {
                         verts.Add(new Vector3(center.x + v.x, 0.01f, center.y + v.y));
-                        float f = Mathf.Clamp01(1 - v.sqrMagnitude / (GridRadius * GridRadius));
-                        colors.Add(new Color(1, 1, 1, alpha * f));
+                        float f = Mathf.Clamp01(1 - v.sqrMagnitude / (radius * radius));
+                        colors.Add(new Color(gridColor.r, gridColor.g, gridColor.b, alpha * f));
                     }
                 }
             }

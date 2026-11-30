@@ -14,6 +14,7 @@
 - `Placement` rule for against-wall placeables.
 - Placed objects have an elevation above the floor and a per-axis scale (`Vector3`). Layout JSON is now version 2; version 1 files still load.
 - Build mode: PgUp/PgDn raise and lower the selected object.
+- Customisable Build-mode UI: `BuildModeText` holds every word the panel shows; `BuildModePanel`'s style sheet is added on top of the default (or replaces it with **Replace Default Style**); `CatalogGrid` and `MeasurementLabels` are reusable elements; `showGrid`, `gridColor` and `gridRadius` set the floor grid. `Measurement` now carries `Length` and `Angle` instead of text.
 - Wall styles can name window, door-leaf and door-frame prefabs, stretched to fill each opening, in place of the generated glass and panel.
 - Game data: walls, openings and placed objects carry string key/value data, changed with the `SetData` command and saved in layout JSON version 3 (versions 1 and 2 still load).
 - `LayoutCommandJson`: versioned JSON for single commands and command lists, and `LayoutHistory.Executed` for each new edit, for multiplayer sync, server checks and replay logs.

@@ -141,7 +141,85 @@ Default controls (rebind by assigning your own InputActionAsset with the action 
 | Undo | Cmd/Ctrl+Z, add Shift to redo |
 | Camera | right-drag or Alt+drag orbit · scroll zoom · Shift+scroll, WASD or middle-drag pan · Q/E rotate · R/F zoom |
 
-Dragging and hovering show a live preview (`LayoutHistory.Preview`) and record one undo step on release. A fading grid marks the snap spacing on the floor, and wall lengths float beside the wall being drawn and the selected wall or node (`BuildModeController.Measurements`, with the angle while Shift is held). The panel scales with screen size. Restyle the panel with your own style sheet; its classes start with `hm-`.
+Dragging and hovering show a live preview (`LayoutHistory.Preview`) and record one undo step on release. A fading grid marks the snap spacing on the floor, and wall lengths float beside the wall being drawn and the selected wall or node (`BuildModeController.Measurements`, with the angle while Shift is held). The panel scales with screen size.
+
+## Customising the UI
+
+Pick the level you need. Each one keeps the ones above it.
+
+**1. Restyle.** Assign a USS to `BuildModePanel`'s **Style Sheet**. It's added after Handyman's own, so it only needs the rules you change. Tick **Replace Default Style** to start from nothing. Every element has an `hm-` class:
+
+```css
+/* Move the panel to the right and use your accent colour. */
+.hm-panel { left: auto; right: 12px; }
+.hm-button--active, .hm-button--active:hover { background-color: rgb(63, 110, 140); }
+.hm-tile--active { border-color: rgb(63, 110, 140); }
+.hm-measure { background-color: rgb(63, 110, 140); }
+```
+
+Classes: `hm-panel`, `hm-title`, `hm-mode`, `hm-row`, `hm-button`, `hm-button--active`, `hm-scroll`, `hm-label`, `hm-message`, `hm-help`, `hm-catalog`, `hm-category`, `hm-grid`, `hm-tile`, `hm-tile--active`, `hm-thumb`, `hm-tile-label`, `hm-walk`, `hm-measures`, `hm-measure`. Assign your own **Panel Settings** on the `UIDocument` to control theme and scaling. On `BuildModeController`, `highlight` and `handleColor` colour the selection and node handles; `showGrid`, `gridColor` and `gridRadius` set the floor grid.
+
+**2. Reword or translate.** Every word the panel shows is in `BuildModePanel.Text` (a `BuildModeText`), editable in the Inspector. Templates are `string.Format` strings, so keep their `{0}`, `{1}` placeholders. From code, assign a translated copy and rebuild:
+
+```csharp
+panel.Text = new BuildModeText { title = "Usta", tools = new[] { "Seç", "Duvar", "Pencere", "Kapı", "Eşya" }, length = "{0:0.00} metre" };
+panel.Rebuild();
+controller.joinedWallMessage = "Duvar bağlandı.";
+```
+
+A refused edit shows the `LayoutException`'s message. Game rules supply their own wording; the built-in layout rules' messages are English.
+
+**3. Reuse pieces in your own UI Toolkit UI.** `CatalogGrid` and `MeasurementLabels` are plain `VisualElement`s that refresh themselves while attached:
+
+```csharp
+var root = myDocument.rootVisualElement;
+root.styleSheets.Add(BuildModePanel.DefaultStyleSheet);
+root.Add(new MeasurementLabels(controller));
+mySidebar.Add(new CatalogGrid(controller, myText));
+```
+
+**4. Replace the panel.** Leave `BuildModePanel` off and drive `BuildModeController` from any UI (uGUI, UI Toolkit, a radial menu). Tell it when the pointer is over your UI, or clicks will build through it:
+
+```csharp
+using Handyman;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+public class MyBuildBar : MonoBehaviour
+{
+    public BuildModeController controller;
+    public Button wallButton, undoButton;
+    public Text info;
+    readonly BuildModeText text = new();
+
+    void Start()
+    {
+        controller.IsPointerOverUI = _ => EventSystem.current.IsPointerOverGameObject();
+        wallButton.onClick.AddListener(() => controller.SetTool(BuildTool.Wall));
+        undoButton.onClick.AddListener(controller.Undo);
+        controller.StateChanged += Refresh;
+        controller.View.Rebuilt += Refresh;
+    }
+
+    void Refresh()
+    {
+        undoButton.interactable = controller.View.History.CanUndo;
+        info.text = string.IsNullOrEmpty(controller.Message) ? text.Selection(controller) : controller.Message;
+    }
+}
+```
+
+| Your UI needs | Use |
+|---|---|
+| Tools | `SetTool`, `Tool` |
+| Catalog | `View.Catalog.placeables`, `SetActivePlaceable`, `ActivePlaceable` |
+| Undo, redo, delete, doors | `Undo`, `Redo`, `DeleteSelection`, `View.History.CanUndo`/`CanRedo`, `View.ToggleDoor` |
+| The selection | `Selection` (kind and id); `BuildModeText.Selection(controller)` for ready-made wording |
+| Refusals and notices | `Message` |
+| Wall lengths | `Measurements` (world position, length, angle); `BuildModeText.Measure` for wording |
+| Entering and leaving | `Enter`, `Exit`, `Active`, `Entered`, `Exited` |
+| Refresh | `StateChanged`, `View.Rebuilt` |
 
 ## Roadmap
 

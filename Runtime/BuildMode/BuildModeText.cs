@@ -1,0 +1,109 @@
+using System;
+using System.Linq;
+using UnityEngine;
+
+namespace Handyman
+{
+    // Every word Build mode's UI shows. Edit it on BuildModePanel, or assign a translated copy from code and call
+    // BuildModePanel.Rebuild(). Templates use string.Format placeholders ({0}, {1:0.00}); keep their order.
+    // A custom UI can call these methods to reuse the same wording.
+    [Serializable]
+    public sealed class BuildModeText
+    {
+        public string title = "Handyman";
+        public string walkHint = "Walk mode · Tab to build · T opens the nearest door";
+        public string walkAround = "Walk around (Tab)";
+        [Tooltip("Select, Wall, Window, Door, Object.")]
+        public string[] tools = { "Select", "Wall", "Window", "Door", "Object" };
+        public string toolKey = "Key {0}";
+        public string undo = "Undo", redo = "Redo", delete = "Delete", openClose = "Open/Close";
+
+        [Header("Catalog")]
+        public string noCatalog = "Assign a Catalog to the LayoutView to place objects.";
+        public string otherCategory = "Other";
+        public string snapsAgainstWalls = "Snaps against walls";
+
+        [Header("Selection: {0}, {1}… are the values shown")]
+        [TextArea] public string wall = "Wall: {0:0.00} m long, {1:0.0} m high, {2:0.00} m thick\nArrows move (Shift 0.1 m) · +/- height · [ ] thickness · Delete";
+        [TextArea] public string node = "Node at ({0:0.0}, {1:0.0}), {2}\nDrag onto another node or wall to connect · Arrows move · Delete removes its walls";
+        [TextArea] public string door = "Door: {0}, {1:0.0} × {2:0.0} m\n←/→ slide · ↑/↓ height · [ ] width · T open/close · H hinge side · J swing · Delete";
+        [TextArea] public string window = "Window: {0:0.0} × {1:0.0} m, sill {2:0.0} m\n←/→ slide · ↑/↓ sill · +/- height · [ ] width · Delete";
+        [TextArea] public string placedObject = "{0}, {1:0}°, {2}, {3:0.00} m up\nDrag or arrows move · PgUp/PgDn raise/lower · Z/X rotate · +/- scale · Cmd/Ctrl+D duplicate · Delete";
+        public string uniformScale = "scale {0:0.00}";
+        public string axisScale = "scale {0:0.00} × {1:0.00} × {2:0.00}";
+        [TextArea] public string summary = "{0} · {1} · {2}\nNothing selected: arrows pan the camera";
+        [Tooltip("Closed, Opening, Open, Closing.")]
+        public string[] doorStates = { "Closed", "Opening", "Open", "Closing" };
+        public string oneWall = "{0} wall", manyWalls = "{0} walls";
+        public string oneOpening = "{0} opening", manyOpenings = "{0} openings";
+        public string oneObject = "{0} object", manyObjects = "{0} objects";
+
+        [Header("Help")]
+        [TextArea] public string selectHelp = "Select: click a wall, opening, object or blue node. Drag to move; drop a node on another node or a wall to connect.";
+        [TextArea] public string wallHelp = "Wall: click to start, click each corner. Snaps to the grid, straight along it; hold Shift for any angle. Ending on a wall connects and ends the chain. Esc or right-click stops.";
+        [TextArea] public string windowHelp = "Window: hover a wall and click to cut a window.";
+        [TextArea] public string doorHelp = "Door: hover a wall and click to place a door.";
+        [TextArea] public string objectHelp = "Object: pick from the catalog, click to place. Z/X turn the next one. Wall-hugging items snap flush to walls; Shift places freely.";
+        [TextArea] public string cameraHelp = "Camera: right-drag or Alt+drag orbit · scroll zoom · Shift+scroll, WASD or middle-drag pan · Q/E rotate · R/F zoom · Cmd/Ctrl+Z undo (+Shift redo)";
+
+        [Header("Measurements")]
+        public string length = "{0:0.00} m";
+        public string lengthAndAngle = "{0:0.00} m · {1:0}°";
+
+        public string Tool(BuildTool t) => Pick(tools, (int)t, t.ToString());
+
+        public string Help(BuildTool t) => (t switch
+        {
+            BuildTool.Select => selectHelp,
+            BuildTool.Wall => wallHelp,
+            BuildTool.Window => windowHelp,
+            BuildTool.Door => doorHelp,
+            _ => objectHelp,
+        }) + "\n" + cameraHelp;
+
+        public string Measure(Measurement m) => float.IsNaN(m.Angle) ? string.Format(length, m.Length) : string.Format(lengthAndAngle, m.Length, m.Angle);
+
+        public string Name(Placeable p) => string.IsNullOrEmpty(p.displayName) ? p.id : p.displayName;
+
+        // What the panel shows about the current selection, or a summary of the layout when nothing is selected.
+        public string Selection(BuildModeController c)
+        {
+            var s = c.Selection;
+            var view = c.View;
+            var l = view.Layout;
+            switch (s.Kind)
+            {
+                case SelectionKind.Wall:
+                    var w = l.Walls.FirstOrDefault(x => x.Id == s.Id);
+                    return w == null ? "" : string.Format(wall, w.Length, w.Height, w.Thickness);
+                case SelectionKind.Node:
+                    var n = l.Nodes.FirstOrDefault(x => x.Id == s.Id);
+                    return n == null ? "" : string.Format(node, n.Position.x, n.Position.y, Count(l.WallsAt(n).Count(), oneWall, manyWalls));
+                case SelectionKind.Opening:
+                    var o = l.Walls.SelectMany(x => x.Openings).FirstOrDefault(x => x.Id == s.Id);
+                    if (o == null) return "";
+                    return o.Kind == OpeningKind.Door
+                        ? string.Format(door, Pick(doorStates, (int)view.GetDoorState(o.Id), view.GetDoorState(o.Id).ToString()), o.Shape.Width, o.Shape.Height)
+                        : string.Format(window, o.Shape.Width, o.Shape.Height, o.Shape.Sill);
+                case SelectionKind.PlacedObject:
+                    var po = l.Objects.FirstOrDefault(x => x.Id == s.Id);
+                    if (po == null) return "";
+                    var item = view.Catalog ? view.Catalog.Find(po.PlaceableId) : null;
+                    return string.Format(placedObject, item != null ? Name(item) : po.PlaceableId, po.Rotation, Scale(po.Scale), po.Elevation);
+                default:
+                    var all = view.History.Committed;
+                    return string.Format(summary,
+                        Count(all.Walls.Count, oneWall, manyWalls),
+                        Count(all.Walls.Sum(x => x.Openings.Count), oneOpening, manyOpenings),
+                        Count(all.Objects.Count, oneObject, manyObjects));
+            }
+        }
+
+        string Scale(Vector3 s) =>
+            Mathf.Approximately(s.x, s.y) && Mathf.Approximately(s.y, s.z) ? string.Format(uniformScale, s.x) : string.Format(axisScale, s.x, s.y, s.z);
+
+        static string Count(int n, string one, string many) => string.Format(n == 1 ? one : many, n);
+
+        static string Pick(string[] names, int i, string fallback) => names != null && i < names.Length && !string.IsNullOrEmpty(names[i]) ? names[i] : fallback;
+    }
+}
