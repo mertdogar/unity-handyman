@@ -374,6 +374,56 @@ namespace Handyman.Tests
             Assert.AreEqual(5.5f, L.GetWall(w).Length, 1e-4);
         }
 
+        // ---------- game rules ----------
+
+        [Test]
+        public void AGameRuleRefusesAnEditWithItsReason()
+        {
+            Wall(0, 0, 4, 0);
+            h.Rules.Add((c, before, after) => after.Objects.Count > 1 ? "Only one object allowed" : null);
+            h.Execute(new PlaceObject("sofa", Vector2.one));
+            var layout = Describe(L);
+            var e = Assert.Throws<LayoutException>(() => h.Execute(new PlaceObject("lamp", Vector2.one * 2)));
+            Assert.AreEqual("Only one object allowed", e.Message);
+            Assert.AreEqual(layout, Describe(L), "the layout is unchanged");
+            Assert.AreEqual(2, h.Applied.Count(), "nothing is recorded");
+            Assert.IsFalse(h.CanRedo);
+        }
+
+        [Test]
+        public void GameRulesSeeTheCommandAndBothLayouts()
+        {
+            LayoutCommand seen = null; int wallsBefore = -1, wallsAfter = -1;
+            h.Rules.Add((c, before, after) => { seen = c; wallsBefore = before.Walls.Count; wallsAfter = after.Walls.Count; return null; });
+            var add = new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f);
+            h.Execute(add);
+            Assert.AreSame(add, seen);
+            Assert.AreEqual((0, 1), (wallsBefore, wallsAfter));
+        }
+
+        [Test]
+        public void AGameRuleRefusesPreviewsAndKeepsTheLastValidOne()
+        {
+            var w = Wall(0, 0, 4, 0);
+            var node = L.GetWall(w).End.Id;
+            h.Rules.Add((c, before, after) => after.Walls.Any(x => x.Length > 5) ? "Too long" : null);
+            h.Preview(new MoveNode(node, new Vector2(4.5f, 0), connect: false));
+            Assert.Throws<LayoutException>(() => h.Preview(new MoveNode(node, new Vector2(6, 0), connect: false)));
+            Assert.AreEqual(4.5f, L.GetWall(w).Length, 1e-4);
+        }
+
+        [Test]
+        public void GameRulesNeverBlockUndoOrRedo()
+        {
+            Wall(0, 0, 4, 0);
+            Wall(4, 0, 4, 3);
+            h.Rules.Add((c, before, after) => "Building is closed");
+            h.Undo();
+            h.Redo();
+            h.Undo();
+            Assert.AreEqual(1, L.Walls.Count);
+        }
+
         [Test]
         public void UndoDuringAPreviewDiscardsItFirst()
         {

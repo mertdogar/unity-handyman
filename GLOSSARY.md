@@ -57,6 +57,16 @@ _Avoid_: Height (a wall's or opening's size), y, altitude
 A placeable whose back sits flush against the nearest wall face when placed.
 _Avoid_: Wall-mounted
 
+## Rules
+
+**Layout rule**:
+A condition every layout keeps whatever the game: an opening fits inside its wall, a wall has length, no split cuts through an opening.
+_Avoid_: Constraint, validation
+
+**Game rule**:
+A condition one game adds on top of the layout rules, such as a budget, a no-build zone or an object limit. It can refuse an edit with a reason, but never an undo or redo.
+_Avoid_: Validator, policy, hook
+
 ## Modes
 
 **Build mode**:

@@ -40,6 +40,15 @@ history.Undo();
 
 An edit that breaks a rule (an opening that doesn't fit, a split through a door) throws `LayoutException` and leaves the layout unchanged.
 
+Add your game's own rules to `history.Rules`. Each sees the command and the layout before and after it, and returns `null` to allow the edit or a reason to refuse it. A refused edit throws `LayoutException` with that reason, which Build mode shows in its panel. Rules apply to `Execute` and `Preview`, never to `Undo` or `Redo`:
+
+```csharp
+history.Rules.Add((command, before, after) =>
+    after.Objects.Count > 40 ? "This house is full" : null);
+history.Rules.Add((command, before, after) =>
+    command is PlaceObject p && p.PlaceableId == "piano" && !playerOwnsPiano ? "Buy a piano first" : null);
+```
+
 ## Showing a layout in the scene
 
 1. Create a **Wall Style** (Assets → Create → Handyman → Wall Style) and assign wall, glass, sill and door materials. Any render pipeline works; empty slots use the pipeline's default material.

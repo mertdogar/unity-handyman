@@ -225,6 +225,10 @@ namespace Handyman
     }
 
     // Owns the current layout. Undo rebuilds it by replaying the remaining commands from the starting layout.
+    // A game's own rule: return null to allow an edit, or the reason to refuse it. `before` and `after` are the
+    // layout without and with the edit; don't modify them.
+    public delegate string LayoutRule(LayoutCommand command, Layout before, Layout after);
+
     public sealed class LayoutHistory
     {
         readonly Layout start;
@@ -234,6 +238,8 @@ namespace Handyman
 
         public Layout Layout { get; private set; }
         public event System.Action Changed;
+        // Checked on Execute and Preview, after the built-in rules. Undo and Redo replay recorded edits unchecked.
+        public List<LayoutRule> Rules { get; } = new();
 
         public LayoutHistory(Layout start = null)
         {
@@ -255,6 +261,7 @@ namespace Handyman
         {
             var l = (committed ?? Layout).Clone();
             command.Apply(l);
+            Check(command, committed ?? Layout, l);
             committed ??= Layout;
             Layout = l;
             Changed?.Invoke();
@@ -282,13 +289,19 @@ namespace Handyman
         {
             EndPreview();
             var before = Layout.Clone();
-            try { command.Apply(Layout); }
+            try { command.Apply(Layout); Check(command, before, Layout); }
             catch { Layout = before; throw; }
             commands.RemoveRange(applied, commands.Count - applied);
             commands.Add(command);
             applied++;
             Changed?.Invoke();
             return command;
+        }
+
+        void Check(LayoutCommand command, Layout before, Layout after)
+        {
+            foreach (var rule in Rules)
+                if (rule(command, before, after) is { } reason) throw new LayoutException(reason);
         }
 
         public void Undo()

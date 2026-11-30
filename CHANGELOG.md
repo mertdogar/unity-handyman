@@ -14,6 +14,7 @@
 - `Placement` rule for against-wall placeables.
 - Placed objects have an elevation above the floor and a per-axis scale (`Vector3`). Layout JSON is now version 2; version 1 files still load.
 - Build mode: PgUp/PgDn raise and lower the selected object.
+- Game rules: `LayoutHistory.Rules` can refuse an edit or preview with a reason; undo and redo are never refused.
 - `LayoutView` syncs by id: edits rebuild only changed walls (and walls whose junctions moved) and move placed objects in place, keeping their GameObjects. New `Spawned` and `Despawning` events and `GetInstance(id)`.
 - Build mode: a floor grid and live wall lengths (`BuildModeController.Measurements`); a restyled panel that scales with screen size and fits its content.
 - "Furnished House" sample: 26 furniture and plant placeables with thumbnails, a URP wall style, a starter layout, a walking character in a hard hat, a palette-matched sky, an art bible and save/load.
