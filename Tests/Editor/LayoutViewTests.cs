@@ -315,6 +315,48 @@ namespace Handyman.Tests
         }
 
         [Test]
+        public void UsingAnotherHistoryUpdatesTheViewById()
+        {
+            var keep = H.Execute(new PlaceObject("sofa", Vector2.one)).ObjectId;
+            var gone = H.Execute(new PlaceObject("sofa", new Vector2(3, 3))).ObjectId;
+            var door = WallWithDoor();
+            view.OpenDoor(door);
+            var instance = view.GetInstance(keep);
+            var wall = Elements(LayoutElementKind.Wall).Single().gameObject;
+
+            var next = new LayoutHistory(view.Layout);
+            next.Execute(new RemoveObject(gone));
+            view.Use(next);
+
+            Assert.AreSame(instance, view.GetInstance(keep));
+            Assert.AreSame(wall, Elements(LayoutElementKind.Wall).Single().gameObject);
+            Assert.IsNull(view.GetInstance(gone));
+            Assert.AreNotEqual(DoorState.Closed, view.GetDoorState(door));
+        }
+
+        [Test]
+        public void LoadingReplacesEveryElementAndClosesDoors()
+        {
+            var keep = H.Execute(new PlaceObject("sofa", Vector2.one)).ObjectId;
+            var door = WallWithDoor();
+            view.OpenDoor(door);
+            var instance = view.GetInstance(keep);
+            view.Load(view.Save());
+            Assert.AreNotSame(instance, view.GetInstance(keep));
+            Assert.AreEqual(DoorState.Closed, view.GetDoorState(door));
+        }
+
+        [Test]
+        public void AHistoryKeepsTheLayoutItStartedFrom()
+        {
+            var start = new Layout();
+            var h = new LayoutHistory(start);
+            h.Execute(new PlaceObject("sofa", Vector2.one));
+            Assert.IsEmpty(h.Start.Objects);
+            Assert.AreNotSame(h.Start, h.Start);
+        }
+
+        [Test]
         public void LoadingASaveWithAnUnknownPlaceableKeepsTheCurrentLayout()
         {
             var keep = H.Execute(new PlaceObject("sofa", Vector2.one)).ObjectId;

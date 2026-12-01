@@ -78,7 +78,7 @@ namespace Handyman
             if (history != null) history.Changed -= Sync;
             history = h ?? throw new ArgumentNullException(nameof(h));
             history.Changed += Sync;
-            Rebuild();
+            Sync();
         }
 
         public string Save(bool pretty = true) => LayoutJson.ToJson(Layout, pretty);
@@ -90,6 +90,7 @@ namespace Handyman
             var layout = LayoutJson.FromJson(json);
             foreach (var w in layout.Walls) StyleFor(w);
             foreach (var o in layout.Objects) PlaceableFor(o);
+            RemoveAll();
             doors.Clear();
             Use(new LayoutHistory(layout));
         }
@@ -197,9 +198,14 @@ namespace Handyman
         public void Rebuild()
         {
             if (history == null) return;
+            RemoveAll();
+            Sync();
+        }
+
+        void RemoveAll()
+        {
             foreach (var id in walls.Keys.ToList()) RemoveWall(id);
             foreach (var id in objects.Keys.ToList()) RemoveObject(id);
-            Sync();
         }
 
         void Sync()

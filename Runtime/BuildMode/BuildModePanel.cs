@@ -20,6 +20,9 @@ namespace Handyman
         // Handyman's own style sheet, for custom UI Toolkit panels that reuse CatalogGrid or MeasurementLabels.
         public static StyleSheet DefaultStyleSheet => Resources.Load<StyleSheet>("HandymanBuildMode");
 
+        // Added after Handyman's own style sheet. Call Rebuild() after changing it.
+        public StyleSheet StyleSheet { get => styleSheet; set => styleSheet = value; }
+
         // Change it, or assign a translated copy, then call Rebuild().
         public BuildModeText Text { get => text; set => text = value ?? new BuildModeText(); }
 

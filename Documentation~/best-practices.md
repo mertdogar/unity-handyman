@@ -19,7 +19,7 @@ GameObjects are less permanent:
 
 - A placed object keeps its GameObject while it's moved, turned, scaled or raised, but is rebuilt if it's removed and the removal is undone.
 - A wall is rebuilt whenever its shape, openings, style or a junction at its ends changes.
-- `Rebuild()` and `Load()` rebuild everything.
+- `Rebuild()` and `Load()` rebuild everything. `Use(history)` keeps every wall and object whose id and shape are unchanged.
 - **Undo can hand an id to something new.** If you place a sofa (`object-40`), undo, and place a lamp, the lamp is `object-40`.
 
 So keep your state (a lamp's on/off switch, an inventory, a health bar) in a dictionary keyed by id, or in the object's [game data](integration-patterns.md#store-your-own-data-on-walls-and-objects). Attach components in `Spawned`, and look GameObjects up with `view.GetInstance(id)` when you need them, rather than caching them for the whole session.

@@ -252,6 +252,8 @@ namespace Handyman
         Layout committed; // set while a preview is showing
 
         public Layout Layout { get; private set; }
+        // A copy of the layout the history started from, before any edit.
+        public Layout Start => start.Clone();
         public event System.Action Changed;
         // A new edit was executed and recorded. Not raised for previews, undo or redo.
         public event System.Action<LayoutCommand> Executed;

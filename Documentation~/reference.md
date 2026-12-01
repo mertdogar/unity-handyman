@@ -44,6 +44,7 @@ Built-in limits: a wall is at least `Layout.MinWallLength` (0.05 m) long, with p
 |---|---|
 | `LayoutHistory(Layout start = null)` | A history starting from a copy of `start`, or an empty layout |
 | `Layout Layout` | The layout showing now, including a preview |
+| `Layout Start` | A copy of the layout the history started from |
 | `Layout Committed` | The layout without any preview |
 | `T Execute<T>(T command)` | Applies, checks and records a command |
 | `T Preview<T>(T command)` | Shows a command applied to the committed layout, without recording it. Replaces the previous preview. |
@@ -82,7 +83,7 @@ Add it to the GameObject whose local floor plane holds the building.
 | **Default Style**, **Styles**, **Catalog** | Inspector fields; also `DefaultStyle`, `Styles`, `Catalog` properties (setting one rebuilds) |
 | `LayoutHistory History` | The history it shows; created empty on first use |
 | `Layout Layout` | `History.Layout` |
-| `void Use(LayoutHistory history)` | Shows another history |
+| `void Use(LayoutHistory history)` | Shows another history, keeping the GameObjects of walls and objects whose ids are still there |
 | `string Save(bool pretty = true)` | The layout as JSON |
 | `void Load(string json)` | Replaces the layout and starts a fresh history. Throws `LayoutException` for a broken file, or one using a style or placeable this view doesn't have, and keeps the current layout. |
 | `GameObject GetInstance(string id)` | The GameObject showing a wall, opening or placed object, or `null` |
@@ -153,7 +154,8 @@ Add it next to the `LayoutView`.
 | `ToggleNearestDoor(Vector3 worldPosition)` | Within Door Reach |
 | `string Message` | The last refusal or notice, for the panel |
 | `IReadOnlyList<Measurement> Measurements` | Lengths to show: `World` position, `Length`, `Angle` (NaN unless Shift is held while drawing) |
-| `Camera ViewCamera`, `LayoutView View` | |
+| `Camera ViewCamera` | |
+| `LayoutView View`, `BuildCamera BuildCamera`, `bool StartInBuildMode` | The Inspector fields; set them before the controller is enabled |
 | `Func<Vector2, bool> IsPointerOverUI` | Set it so clicks on your UI don't build |
 | `event Action Entered, Exited, StateChanged` | `StateChanged`: tool, selection, message or mode changed |
 
@@ -185,7 +187,7 @@ Other actions: `Point`, `PointerDelta`, `Click`, `Command` (Ctrl, ⌘).
 
 | | |
 |---|---|
-| Style Sheet | Added after Handyman's own; only the rules you change |
+| Style Sheet, `StyleSheet StyleSheet` | Added after Handyman's own; only the rules you change |
 | Replace Default Style | Leave Handyman's sheet out |
 | Text | A `BuildModeText` with every word shown |
 | `Rebuild()` | Builds again after changing `Text` or style sheets |

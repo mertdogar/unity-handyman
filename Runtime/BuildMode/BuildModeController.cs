@@ -56,7 +56,10 @@ namespace Handyman
         [Tooltip("Shown when a new wall joins an existing one and the chain ends.")]
         public string joinedWallMessage = "Joined an existing wall; chain ended.";
 
-        public LayoutView View => view;
+        // Set these before the controller is enabled, e.g. on an inactive GameObject when adding it from code.
+        public LayoutView View { get => view; set => view = value; }
+        public BuildCamera BuildCamera { get => buildCamera; set => buildCamera = value; }
+        public bool StartInBuildMode { get => startInBuildMode; set => startInBuildMode = value; }
         public bool Active { get; private set; }
         public BuildTool Tool { get; private set; } = BuildTool.Wall;
         public Selection Selection { get; private set; }
