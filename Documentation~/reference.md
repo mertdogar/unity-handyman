@@ -71,6 +71,8 @@ Read-only to your code; change it with commands.
 | `Opening` | `Id`, `Kind` (`Window`, `Door`), `Shape`, `Bottom`, `Data` |
 | `PlacedObject` | `Id`, `PlaceableId`, `Position`, `Elevation`, `Rotation` (yaw), `Scale` (per axis, multiplies the prefab's scale), `Data` |
 | `LayoutGeometry` | `EndExtension(layout, wall, end)`, `Fits(wall, kind, shape)`, `SolidPieces(layout, wall)` (the wall's solid rectangles around its openings) |
+| `LayoutSpaces` | `layout.EnclosedSpaces()` → `IReadOnlyList<Space>`, ordered by ids; `spaces.SpaceAt(Vector2 point)` → the `Space` holding it, or null; `layout.OpenEnds()` → `IReadOnlyList<Node>`, nodes that end exactly one wall, where a gap is |
+| `Space` | `IReadOnlyList<Vector2> Outline` (along wall centre lines, positive signed area); `IReadOnlyList<IReadOnlyList<Vector2>> Holes` (negative area); `IReadOnlyList<SpaceDoor> Doors` (`WallId`, `OpeningId`, by wall id then opening id); `bool Contains(Vector2 point)` |
 
 `Data` is an `IReadOnlyDictionary<string, string>` of game data.
 

@@ -35,6 +35,13 @@ An opening that starts above the floor and does not permit passage.
 An opening that starts at the floor, with a panel that can be open or closed. A closed door blocks passage.
 _Avoid_: Doorway, gate
 
+**Space**:
+An area the walls enclose with no gap. Windows and doors don't break it. A space may have holes: walls inside it that enclose another space.
+_Avoid_: Room (a game's own idea, such as a space with a door), area, zone
+
+**Open end**:
+A node that ends exactly one wall, which is where a gap keeps walls from enclosing a space.
+
 ## Objects
 
 **Catalog**:
