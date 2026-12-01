@@ -8,18 +8,19 @@ namespace Handyman
     // Versioned JSON for layouts. Positions are metres on the floor plane: x, and y for the scene's Z axis.
     // Loading checks every reference and rule and throws LayoutException instead of repairing anything.
     // Version 2 added a placed object's elevation and per-axis scale, version 3 the game's own data on walls,
-    // openings and placed objects. Older files still load.
+    // openings and placed objects, version 4 rooms. Older files still load.
     public static class LayoutJson
     {
-        public const int Version = 3;
+        public const int Version = 4;
 
-        [Serializable] class Doc { public int version; public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<ObjectDto> objects = new(); }
+        [Serializable] class Doc { public int version; public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<ObjectDto> objects = new(); public List<RoomDto> rooms = new(); }
         [Serializable] class DocV1 { public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<ObjectDtoV1> objects = new(); }
         [Serializable] class ObjectDtoV1 { public string id, placeable; public float x, y, rotation, scale; }
         [Serializable] class NodeDto { public string id; public float x, y; }
         [Serializable] class WallDto { public string id, start, end, style; public float thickness, height; public List<OpeningDto> openings = new(); public List<DataDto> data = new(); }
         [Serializable] class OpeningDto { public string id, kind; public float offset, width, height, sill; public bool hingeAtEnd, swingFlipped; public List<DataDto> data = new(); }
         [Serializable] class ObjectDto { public string id, placeable; public float x, y, elevation, rotation; public Vector3 scale; public List<DataDto> data = new(); }
+        [Serializable] class RoomDto { public string id, name; public float x, y; public List<DataDto> data = new(); }
         [Serializable] class DataDto { public string key, value; }
 
         static List<DataDto> Data(IReadOnlyDictionary<string, string> d) =>
@@ -54,6 +55,7 @@ namespace Handyman
                     }).ToList(),
                 }).ToList(),
                 objects = layout.Objects.Select(o => new ObjectDto { id = o.Id, placeable = o.PlaceableId, x = o.Position.x, y = o.Position.y, elevation = o.Elevation, rotation = o.Rotation, scale = o.Scale, data = Data(o.Data) }).ToList(),
+                rooms = layout.Rooms.Select(r => new RoomDto { id = r.Id, name = r.Name, x = r.Position.x, y = r.Position.y, data = Data(r.Data) }).ToList(),
             };
             return JsonUtility.ToJson(doc, pretty);
         }
@@ -130,6 +132,16 @@ namespace Handyman
                 var placed = new PlacedObject(o.id, o.placeable, new Vector2(o.x, o.y), o.elevation, o.rotation, o.scale);
                 ReadData(o.data, placed.data, o.id);
                 layout.objects.Add(placed);
+            }
+
+            // Rooms may be open, so only their names are checked here.
+            foreach (var r in doc.rooms ?? new List<RoomDto>())
+            {
+                Claim(r.id, "room");
+                if (layout.CheckRoomName(r.name) is { } reason) throw new LayoutException($"Room \"{r.id}\": {reason}");
+                var room = new Room(r.id, r.name, new Vector2(r.x, r.y));
+                ReadData(r.data, room.data, r.id);
+                layout.rooms.Add(room);
             }
 
             if (layout.nodes.Any(n => !layout.WallsAt(n).Any())) throw new LayoutException("A node has no walls");

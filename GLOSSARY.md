@@ -37,7 +37,11 @@ _Avoid_: Doorway, gate
 
 **Space**:
 An area the walls enclose with no gap. Windows and doors don't break it. A space may have holes: walls inside it that enclose another space.
-_Avoid_: Room (a game's own idea, such as a space with a door), area, zone
+_Avoid_: Area, zone
+
+**Room**:
+A space a builder has named. Its identity is the name and a point inside it; its space is whatever the walls enclose around that point. It needs a door when it's made, and one space holds one room. When the walls stop enclosing its point the room is **open**, not removed.
+_Avoid_: Zone, area
 
 **Open end**:
 A node that ends exactly one wall, which is where a gap keeps walls from enclosing a space.
@@ -65,7 +69,7 @@ A placeable whose back sits flush against the nearest wall face when placed.
 _Avoid_: Wall-mounted
 
 **Game data**:
-Values a game stores on a wall, opening or placed object, such as an owner, a price or a paint colour. Saved with the layout; Handyman itself reads only a placed object's `animation`.
+Values a game stores on a wall, opening, placed object or room, such as an owner, a price or a paint colour. Saved with the layout; Handyman itself reads only a placed object's `animation`.
 _Avoid_: Metadata, tags, properties, attributes
 
 **Animation**:

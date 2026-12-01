@@ -224,8 +224,60 @@ namespace Handyman
         internal override void Apply(Layout layout) => layout.objects.Remove(layout.GetObject(ObjectId));
     }
 
-    // Owns the current layout. Undo rebuilds it by replaying the remaining commands from the starting layout.
-    // Sets one of the game's own values on a wall, opening or placed object. A null or empty value removes the key.
+    // Refused unless the point is in an enclosed space with a door and no other room, and the name is free.
+    public sealed class AddRoom : LayoutCommand
+    {
+        public readonly string Name;
+        public readonly Vector2 Position;
+        public string RoomId { get; private set; }
+
+        public AddRoom(string name, Vector2 position) { Name = name; Position = position; }
+
+        internal override void Apply(Layout layout)
+        {
+            if ((layout.CheckRoomName(Name) ?? layout.CheckRoomPosition(Position)) is { } reason) throw new LayoutException(reason);
+            var r = new Room(layout.NewId("room"), Name, Position);
+            layout.rooms.Add(r);
+            RoomId = r.Id;
+        }
+    }
+
+    public sealed class RenameRoom : LayoutCommand
+    {
+        public readonly string RoomId, Name;
+        public RenameRoom(string roomId, string name) { RoomId = roomId; Name = name; }
+
+        internal override void Apply(Layout layout)
+        {
+            var r = layout.GetRoom(RoomId);
+            if (layout.CheckRoomName(Name, r.Id) is { } reason) throw new LayoutException(reason);
+            r.Name = Name;
+        }
+    }
+
+    // The new point follows the same rules as AddRoom's.
+    public sealed class MoveRoom : LayoutCommand
+    {
+        public readonly string RoomId;
+        public readonly Vector2 Position;
+        public MoveRoom(string roomId, Vector2 position) { RoomId = roomId; Position = position; }
+
+        internal override void Apply(Layout layout)
+        {
+            var r = layout.GetRoom(RoomId);
+            if (layout.CheckRoomPosition(Position, r.Id) is { } reason) throw new LayoutException(reason);
+            r.Position = Position;
+        }
+    }
+
+    public sealed class RemoveRoom : LayoutCommand
+    {
+        public readonly string RoomId;
+        public RemoveRoom(string roomId) { RoomId = roomId; }
+        internal override void Apply(Layout layout) => layout.rooms.Remove(layout.GetRoom(RoomId));
+    }
+
+    // Sets one of the game's own values on a wall, opening, placed object or room. A null or empty value removes the key.
     public sealed class SetData : LayoutCommand
     {
         public readonly string ElementId, Key, Value;
@@ -244,6 +296,7 @@ namespace Handyman
     // layout without and with the edit; don't modify them.
     public delegate string LayoutRule(LayoutCommand command, Layout before, Layout after);
 
+    // Owns the current layout. Undo rebuilds it by replaying the remaining commands from the starting layout.
     public sealed class LayoutHistory
     {
         readonly Layout start;

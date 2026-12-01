@@ -1,9 +1,10 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Handyman
 {
-    // Floating wall lengths over the scene, from BuildModeController.Measurements. Add it to any UI Toolkit
+    // Floating wall lengths and room names over the scene, from BuildModeController.Measurements and RoomLabels. Add it to any UI Toolkit
     // panel's root; it fills the panel, ignores the pointer and updates itself every frame while attached.
     public sealed class MeasurementLabels : VisualElement
     {
@@ -23,7 +24,13 @@ namespace Handyman
         void Tick()
         {
             if (panel == null) return;
-            var list = controller && controller.Active ? controller.Measurements : System.Array.Empty<Measurement>();
+            bool on = controller && controller.Active;
+            var list = new List<(Vector3 world, string text, bool room, bool open)>();
+            if (on)
+            {
+                foreach (var m in controller.Measurements) list.Add((m.World, Text.Measure(m), false, false));
+                foreach (var r in controller.RoomLabels) list.Add((r.World, Text.Label(r), true, r.Open));
+            }
             var cam = controller ? controller.ViewCamera : null;
             while (childCount < list.Count)
             {
@@ -34,11 +41,13 @@ namespace Handyman
             for (int i = 0; i < childCount; i++)
             {
                 var label = (Label)this[i];
-                bool show = i < list.Count && cam && Vector3.Dot(list[i].World - cam.transform.position, cam.transform.forward) > 0;
+                bool show = i < list.Count && cam && Vector3.Dot(list[i].world - cam.transform.position, cam.transform.forward) > 0;
                 label.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!show) continue;
-                var p = RuntimePanelUtils.CameraTransformWorldToPanel(panel, list[i].World, cam);
-                label.text = Text.Measure(list[i]);
+                label.EnableInClassList("hm-room-label", list[i].room);
+                label.EnableInClassList("hm-room-label--open", list[i].open);
+                var p = RuntimePanelUtils.CameraTransformWorldToPanel(panel, list[i].world, cam);
+                label.text = list[i].text;
                 label.style.left = p.x;
                 label.style.top = p.y;
             }

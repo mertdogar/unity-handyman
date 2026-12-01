@@ -91,6 +91,21 @@ namespace Handyman
         }
     }
 
+    // A named point inside a space. Its space is whatever the walls enclose around the point; when they no longer
+    // do, the room is open but kept. Walls and rooms are separate: no wall edit removes a room.
+    public sealed class Room
+    {
+        public const int MaxNameLength = 32;
+
+        public string Id { get; }
+        public string Name { get; internal set; }
+        public Vector2 Position { get; internal set; }
+        // The game's own values, set with SetData and saved with the layout.
+        public IReadOnlyDictionary<string, string> Data => data;
+        internal readonly Dictionary<string, string> data = new();
+        internal Room(string id, string name, Vector2 position) { Id = id; Name = name; Position = position; }
+    }
+
     // Read-only to game code; changed only through commands on a LayoutHistory.
     public sealed class Layout
     {
@@ -100,15 +115,18 @@ namespace Handyman
         internal readonly List<Node> nodes = new();
         internal readonly List<Wall> walls = new();
         internal readonly List<PlacedObject> objects = new();
+        internal readonly List<Room> rooms = new();
         internal int nextId;
 
         public IReadOnlyList<Node> Nodes => nodes;
         public IReadOnlyList<Wall> Walls => walls;
         public IReadOnlyList<PlacedObject> Objects => objects;
+        public IReadOnlyList<Room> Rooms => rooms;
 
         public Node GetNode(string id) => nodes.FirstOrDefault(n => n.Id == id) ?? throw new LayoutException($"No node \"{id}\"");
         public Wall GetWall(string id) => walls.FirstOrDefault(w => w.Id == id) ?? throw new LayoutException($"No wall \"{id}\"");
         public PlacedObject GetObject(string id) => objects.FirstOrDefault(o => o.Id == id) ?? throw new LayoutException($"No placed object \"{id}\"");
+        public Room GetRoom(string id) => rooms.FirstOrDefault(r => r.Id == id) ?? throw new LayoutException($"No room \"{id}\"");
 
         public Opening GetOpening(string id, out Wall wall)
         {
@@ -161,6 +179,12 @@ namespace Handyman
                 CopyData(o.data, co.data);
                 c.objects.Add(co);
             }
+            foreach (var r in rooms)
+            {
+                var cr = new Room(r.Id, r.Name, r.Position);
+                CopyData(r.data, cr.data);
+                c.rooms.Add(cr);
+            }
             return c;
         }
 
@@ -169,7 +193,7 @@ namespace Handyman
             foreach (var (k, v) in from) to[k] = v;
         }
 
-        // The data of a wall, opening or placed object.
+        // The data of a wall, opening, placed object or room.
         internal Dictionary<string, string> DataOf(string id)
         {
             foreach (var w in walls)
@@ -177,7 +201,8 @@ namespace Handyman
                 if (w.Id == id) return w.data;
                 foreach (var o in w.openings) if (o.Id == id) return o.data;
             }
-            return objects.FirstOrDefault(o => o.Id == id)?.data ?? throw new LayoutException($"No wall, opening or placed object \"{id}\"");
+            return objects.FirstOrDefault(o => o.Id == id)?.data ?? rooms.FirstOrDefault(r => r.Id == id)?.data
+                ?? throw new LayoutException($"No wall, opening, placed object or room \"{id}\"");
         }
 
         // ---------- mutations used by commands ----------
@@ -237,6 +262,26 @@ namespace Handyman
         }
 
         internal void Prune() => nodes.RemoveAll(n => !walls.Any(w => w.Touches(n)));
+
+        // Null when a room may have this name, or the reason it may not. Names are unique ignoring case.
+        public string CheckRoomName(string name, string roomId = null)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "A room needs a name";
+            if (name.Length > Room.MaxNameLength) return $"A room's name can be at most {Room.MaxNameLength} characters";
+            if (rooms.Any(r => r.Id != roomId && string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))) return $"There is already a room named \"{name}\"";
+            return null;
+        }
+
+        // Null when a room may stand at this point, or the reason it may not: the point must be in an enclosed
+        // space that has a door and holds no other room.
+        public string CheckRoomPosition(Vector2 position, string roomId = null)
+        {
+            var space = this.EnclosedSpaces().SpaceAt(position);
+            if (space == null) return "A room must be in a space the walls enclose";
+            if (space.Doors.Count == 0) return "A room's space needs a door";
+            if (rooms.FirstOrDefault(r => r.Id != roomId && space.Contains(r.Position)) is { } other) return $"This space is already the room \"{other.Name}\"";
+            return null;
+        }
 
         internal void Validate(IEnumerable<Wall> changed)
         {

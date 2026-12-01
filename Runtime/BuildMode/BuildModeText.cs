@@ -13,11 +13,19 @@ namespace Handyman
         public string title = "Handyman";
         public string walkHint = "Walk mode · Tab to build · T opens the nearest door";
         public string walkAround = "Walk around (Tab)";
-        [Tooltip("Select, Wall, Window, Door, Object.")]
-        public string[] tools = { "Select", "Wall", "Window", "Door", "Object" };
+        [Tooltip("Select, Wall, Window, Door, Object, Room.")]
+        public string[] tools = { "Select", "Wall", "Window", "Door", "Object", "Room" };
         public string toolKey = "Key {0}";
         public string undo = "Undo", redo = "Redo", delete = "Delete", openClose = "Open/Close";
         public string animation = "Animation";
+
+        [Header("Rooms")]
+        public string roomName = "Name", createRoom = "Create room", renameRoom = "Rename";
+        public string roomLabel = "{0}", openRoomLabel = "{0} (open)";
+        [TextArea] public string room = "Room: {0}\n{1} · Delete removes it";
+        public string closedRoom = "Enclosed, {0}", openRoom = "Open: the walls have a gap (red nodes)";
+        public string oneDoor = "{0} door", manyDoors = "{0} doors";
+        [TextArea] public string pendingRoom = "New room: type a name and press Enter.";
 
         [Header("Catalog")]
         public string noCatalog = "Assign a Catalog to the LayoutView to place objects.";
@@ -44,6 +52,7 @@ namespace Handyman
         [TextArea] public string wallHelp = "Wall: click to start, click each corner. Snaps to the grid, straight along it; hold Shift for any angle. Ending on a wall connects and ends the chain. Esc or right-click stops.";
         [TextArea] public string windowHelp = "Window: hover a wall and click to cut a window.";
         [TextArea] public string doorHelp = "Door: hover a wall and click to place a door.";
+        [TextArea] public string roomHelp = "Room: click a space the walls enclose to name it; it needs a door. Click a room to rename or delete it. Red nodes are wall ends that leave a gap.";
         [TextArea] public string objectHelp = "Object: pick from the catalog, click to place. Z/X turn the next one. Wall-hugging items snap flush to walls; Shift places freely.";
         [TextArea] public string cameraHelp = "Camera: right-drag or Alt+drag orbit · scroll zoom · Shift+scroll, WASD or middle-drag pan · Q/E rotate · R/F zoom · Cmd/Ctrl+Z undo (+Shift redo)";
 
@@ -59,10 +68,13 @@ namespace Handyman
             BuildTool.Wall => wallHelp,
             BuildTool.Window => windowHelp,
             BuildTool.Door => doorHelp,
+            BuildTool.Room => roomHelp,
             _ => objectHelp,
         }) + "\n" + cameraHelp;
 
         public string Measure(Measurement m) => float.IsNaN(m.Angle) ? string.Format(length, m.Length) : string.Format(lengthAndAngle, m.Length, m.Angle);
+
+        public string Label(RoomLabel r) => string.Format(r.Open ? openRoomLabel : roomLabel, r.Name);
 
         public string Name(Placeable p) => string.IsNullOrEmpty(p.displayName) ? p.id : p.displayName;
 
@@ -72,8 +84,14 @@ namespace Handyman
             var s = c.Selection;
             var view = c.View;
             var l = view.Layout;
+            if (s.IsNone && c.PendingRoom != null) return pendingRoom;
             switch (s.Kind)
             {
+                case SelectionKind.Room:
+                    var r = l.Rooms.FirstOrDefault(x => x.Id == s.Id);
+                    if (r == null) return "";
+                    var space = l.SpaceOf(r);
+                    return string.Format(room, r.Name, space == null ? openRoom : string.Format(closedRoom, Count(space.Doors.Count, oneDoor, manyDoors)));
                 case SelectionKind.Wall:
                     var w = l.Walls.FirstOrDefault(x => x.Id == s.Id);
                     return w == null ? "" : string.Format(wall, w.Length, w.Height, w.Thickness);

@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 
 namespace Handyman
 {
-    public enum BuildTool { Select, Wall, Window, Door, Object }
-    public enum SelectionKind { None, Wall, Opening, Node, PlacedObject }
+    public enum BuildTool { Select, Wall, Window, Door, Object, Room }
+    public enum SelectionKind { None, Wall, Opening, Node, PlacedObject, Room }
 
     public readonly struct Selection : IEquatable<Selection>
     {
@@ -29,6 +29,15 @@ namespace Handyman
         // Degrees from the layout's +X axis, or NaN when no angle is shown.
         public readonly float Angle;
         public Measurement(Vector3 world, float length, float angle = float.NaN) { World = world; Length = length; Angle = angle; }
+    }
+
+    // A room's name to show over the scene. Open: the walls no longer enclose its point.
+    public readonly struct RoomLabel
+    {
+        public readonly Vector3 World;
+        public readonly string RoomId, Name;
+        public readonly bool Open;
+        public RoomLabel(Vector3 world, string roomId, string name, bool open) { World = world; RoomId = roomId; Name = name; Open = open; }
     }
 
     // Build mode: turns pointer and keyboard input into layout commands on a LayoutView. It never touches
@@ -55,6 +64,10 @@ namespace Handyman
         public float gridRadius = 12;
         [Tooltip("Shown when a new wall joins an existing one and the chain ends.")]
         public string joinedWallMessage = "Joined an existing wall; chain ended.";
+        [Tooltip("Offer the Room tool. Turn it off for a game without rooms.")]
+        public bool rooms = true;
+        [Tooltip("Room outlines, and wall ends that leave a gap, while the Room tool is active.")]
+        public Color roomColor = new(0.3f, 0.85f, 0.55f), gapColor = new(1f, 0.25f, 0.25f);
 
         // Set these before the controller is enabled, e.g. on an inactive GameObject when adding it from code.
         public LayoutView View { get => view; set => view = value; }
@@ -69,6 +82,9 @@ namespace Handyman
         // Set it so typing in your text fields doesn't trigger Build mode's keys. Pointer input stays live.
         public Func<bool> IsKeyboardTaken = () => false;
         public IReadOnlyList<Measurement> Measurements => measurements;
+        public IReadOnlyList<RoomLabel> RoomLabels => roomLabels;
+        // Where the Room tool was clicked in an enclosed space that can become a room; CreateRoom names it.
+        public Vector2? PendingRoom { get; private set; }
         public Camera ViewCamera => Cam;
 
         public event Action Entered, Exited, StateChanged;
@@ -81,6 +97,12 @@ namespace Handyman
         Vector2? drawStart;
         Vector2 drawEnd;
         readonly List<Measurement> measurements = new();
+        readonly List<RoomLabel> roomLabels = new();
+        IReadOnlyList<Space> spaces;
+        Space hoveredSpace;
+        MeshRenderer outlineRenderer;
+        Mesh outlineMesh;
+        internal bool typing; // a text field of BuildModePanel has the keyboard
         MeshRenderer gridRenderer;
         Mesh gridMesh;
         Vector2 gridCenter = new(float.NaN, 0);
@@ -117,6 +139,8 @@ namespace Handyman
         {
             if (gridMesh) Destroy(gridMesh);
             if (gridRenderer) Destroy(gridRenderer.sharedMaterial);
+            if (outlineMesh) Destroy(outlineMesh);
+            if (outlineRenderer) Destroy(outlineRenderer.sharedMaterial);
         }
 
         // ---------- modes ----------
@@ -143,7 +167,11 @@ namespace Handyman
             ClearPreview();
             if (buildCamera) buildCamera.enabled = false;
             measurements.Clear();
+            roomLabels.Clear();
+            PendingRoom = null;
+            hoveredSpace = null;
             if (gridRenderer) gridRenderer.enabled = false;
+            if (outlineRenderer) outlineRenderer.enabled = false;
             OnRebuilt();
             Exited?.Invoke();
             Changed();
@@ -151,10 +179,13 @@ namespace Handyman
 
         public void SetTool(BuildTool t)
         {
+            if (t == BuildTool.Room && !rooms) return;
             Tool = t;
             drawStart = null;
+            PendingRoom = null;
             EndDrag();
             ClearPreview();
+            OnRebuilt();
             Changed();
         }
 
@@ -168,12 +199,25 @@ namespace Handyman
         public void Select(Selection s)
         {
             Selection = s;
+            PendingRoom = null;
             OnRebuilt();
             Changed();
         }
 
         public void Undo() { drawStart = null; EndDrag(); previewKey = null; History.Undo(); Changed(); }
         public void Redo() { drawStart = null; EndDrag(); previewKey = null; History.Redo(); Changed(); }
+
+        // Makes the pending enclosed space a room with this name. A refused name stays pending, with the reason in Message.
+        public bool CreateRoom(string name)
+        {
+            if (PendingRoom is not { } at) return false;
+            var add = new AddRoom(name, at);
+            if (!Run(add)) return false;
+            Select(new Selection(SelectionKind.Room, add.RoomId));
+            return true;
+        }
+
+        public bool RenameSelectedRoom(string name) => Selection.Kind == SelectionKind.Room && Run(new RenameRoom(Selection.Id, name));
 
         // Plays a clip on the selected placed object, stored as its "animation" data so it saves and undoes.
         public void SetSelectedAnimation(string clip)
@@ -190,6 +234,7 @@ namespace Handyman
                 SelectionKind.Opening => new RemoveOpening(s.Id),
                 SelectionKind.Node => new RemoveNode(s.Id),
                 SelectionKind.PlacedObject => new RemoveObject(s.Id),
+                SelectionKind.Room => new RemoveRoom(s.Id),
                 _ => null,
             };
             if (c == null) return;
@@ -200,7 +245,7 @@ namespace Handyman
 
         void Update()
         {
-            input.KeyboardTaken = IsKeyboardTaken();
+            input.KeyboardTaken = typing || IsKeyboardTaken();
             if (input.Pressed("ToggleBuildMode")) { if (Active) Exit(); else Enter(); }
             if (!Active)
             {
@@ -215,6 +260,7 @@ namespace Handyman
             Pointer(screen, overUI);
             Measure();
             UpdateGrid();
+            UpdateOutline();
         }
 
         void Changed() => StateChanged?.Invoke();
@@ -253,7 +299,8 @@ namespace Handyman
             if (input.Pressed("Undo")) { if (fine) Redo(); else Undo(); return; }
             if (input.Pressed("Cancel"))
             {
-                if (drawStart != null || History.IsPreviewing) { drawStart = null; ClearPreview(); }
+                if (PendingRoom != null) { PendingRoom = null; Changed(); }
+                else if (drawStart != null || History.IsPreviewing) { drawStart = null; ClearPreview(); }
                 else Select(Selection.None);
             }
             if (input.Pressed("Delete")) DeleteSelection();
@@ -362,6 +409,7 @@ namespace Handyman
                 case BuildTool.Select: SelectTool(screen, ray, ro, rd, ground, down, held, up, fine); break;
                 case BuildTool.Wall: WallTool(ground, down, fine, overUI); break;
                 case BuildTool.Object: ObjectTool(ro, rd, ground, down, fine, overUI); break;
+                case BuildTool.Room: RoomTool(ground, down, overUI); break;
                 default: OpeningTool(ro, rd, down, overUI); break;
             }
         }
@@ -556,6 +604,22 @@ namespace Handyman
             if (Run(place)) Select(new Selection(SelectionKind.PlacedObject, place.ObjectId));
         }
 
+        IReadOnlyList<Space> Spaces => spaces ??= Layout.EnclosedSpaces();
+
+        // Click a room's point or space to select it, or an enclosed space without one to name it.
+        void RoomTool(Vector2 ground, bool down, bool overUI)
+        {
+            hoveredSpace = overUI ? null : Spaces.SpaceAt(ground);
+            if (!down) return;
+            var near = Layout.Rooms.Where(r => Vector2.Distance(r.Position, ground) < 0.75f).OrderBy(r => Vector2.Distance(r.Position, ground)).FirstOrDefault()
+                ?? (hoveredSpace != null ? Layout.Rooms.FirstOrDefault(r => hoveredSpace.Contains(r.Position)) : null);
+            if (near != null) { Select(new Selection(SelectionKind.Room, near.Id)); return; }
+            Select(Selection.None);
+            if (Layout.CheckRoomPosition(ground) is { } reason) { Say(reason); return; }
+            PendingRoom = ground;
+            Say("");
+        }
+
         void EndDrag()
         {
             drag = Drag.None;
@@ -579,6 +643,7 @@ namespace Handyman
 
         void Measure()
         {
+            LabelRooms();
             measurements.Clear();
             if (Tool == BuildTool.Wall && drawStart != null)
             {
@@ -595,6 +660,56 @@ namespace Handyman
             else if (Selection.Kind == SelectionKind.Wall && Layout.Walls.FirstOrDefault(w => w.Id == Selection.Id) is { } wall)
                 walls = Layout.WallsAt(wall.Start).Concat(Layout.WallsAt(wall.End)).Distinct();
             foreach (var w in walls) AddMeasurement((w.Start.Position + w.End.Position) / 2, w.Height + 0.2f, w.Length);
+        }
+
+        void LabelRooms()
+        {
+            roomLabels.Clear();
+            if (!rooms) return;
+            foreach (var r in Layout.Rooms)
+                roomLabels.Add(new RoomLabel(view.transform.TransformPoint(new Vector3(r.Position.x, 1.2f, r.Position.y)), r.Id, r.Name, Spaces.SpaceAt(r.Position) == null));
+        }
+
+        // The hovered space, and the selected or pending room's space, as bands on the floor just inside the walls.
+        // Every outline and hole edge has its space on its left.
+        void UpdateOutline()
+        {
+            if (!outlineRenderer)
+            {
+                var go = new GameObject("Room Outline");
+                go.transform.SetParent(view.transform, false);
+                outlineMesh = new Mesh { name = "Room Outline" };
+                go.AddComponent<MeshFilter>().sharedMesh = outlineMesh;
+                outlineRenderer = go.AddComponent<MeshRenderer>();
+                outlineRenderer.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+                outlineRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            var verts = new List<Vector3>();
+            var colors = new List<Color>();
+            var tris = new List<int>();
+            void Band(Space s, Color c, float width)
+            {
+                if (s == null) return;
+                foreach (var ring in s.Holes.Prepend(s.Outline))
+                    for (int i = 0; i < ring.Count; i++)
+                    {
+                        Vector2 p = ring[i], q = ring[(i + 1) % ring.Count], n = Vector2.Perpendicular((q - p).normalized);
+                        var w = Layout.Walls.FirstOrDefault(x => (x.Start.Position == p && x.End.Position == q) || (x.Start.Position == q && x.End.Position == p));
+                        float inset = (w != null ? w.Thickness / 2 : 0.1f) + 0.02f;
+                        int b = verts.Count;
+                        foreach (var v in new[] { p + n * inset, p + n * (inset + width), q + n * (inset + width), q + n * inset }) { verts.Add(new Vector3(v.x, 0.03f, v.y)); colors.Add(c); }
+                        tris.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2 });
+                    }
+            }
+            if (Tool == BuildTool.Room) Band(hoveredSpace, new Color(roomColor.r, roomColor.g, roomColor.b, 0.6f), 0.15f);
+            var chosen = Selection.Kind == SelectionKind.Room && Layout.Rooms.FirstOrDefault(r => r.Id == Selection.Id) is { } room ? Spaces.SpaceAt(room.Position)
+                : PendingRoom is { } at ? Spaces.SpaceAt(at) : null;
+            Band(chosen, roomColor, 0.3f);
+            outlineMesh.Clear();
+            outlineMesh.SetVertices(verts);
+            outlineMesh.SetColors(colors);
+            outlineMesh.SetTriangles(tris, 0);
+            outlineRenderer.enabled = verts.Count > 0;
         }
 
         void AddMeasurement(Vector2 at, float height, float length, float angle = float.NaN) =>
@@ -659,6 +774,8 @@ namespace Handyman
         void OnRebuilt()
         {
             if (!view) return;
+            spaces = null;
+            hoveredSpace = null;
             if (!SelectionExists()) { Selection = Selection.None; Changed(); }
             foreach (var r in tinted) if (r) r.SetPropertyBlock(null);
             tinted.Clear();
@@ -668,6 +785,7 @@ namespace Handyman
                 handles = new GameObject("Node Handles").transform;
                 handles.SetParent(view.transform, false);
                 float top = Layout.Walls.Select(w => w.Height).DefaultIfEmpty(0).Max() + 0.25f;
+                var gaps = Tool == BuildTool.Room ? Layout.OpenEnds().Select(n => n.Id).ToHashSet() : new HashSet<string>();
                 foreach (var n in Layout.Nodes)
                 {
                     var t = GameObject.CreatePrimitive(PrimitiveType.Sphere).transform;
@@ -675,9 +793,10 @@ namespace Handyman
                     t.SetParent(handles, false);
                     t.localPosition = new Vector3(n.Position.x, top, n.Position.y);
                     bool sel = Selection.Kind == SelectionKind.Node && Selection.Id == n.Id;
-                    t.localScale = Vector3.one * (sel ? 0.45f : 0.32f);
+                    bool gap = gaps.Contains(n.Id);
+                    t.localScale = Vector3.one * (sel || gap ? 0.45f : 0.32f);
                     t.gameObject.AddComponent<NodeHandle>().Id = n.Id;
-                    Tint(t.GetComponent<Renderer>(), sel ? highlight : handleColor);
+                    Tint(t.GetComponent<Renderer>(), sel ? highlight : gap ? gapColor : handleColor);
                 }
             }
             if (Active && Selection.Kind is SelectionKind.Wall or SelectionKind.Opening or SelectionKind.PlacedObject)
@@ -697,6 +816,7 @@ namespace Handyman
                 SelectionKind.Wall => Layout.Walls.Any(w => w.Id == s.Id),
                 SelectionKind.Opening => Layout.Walls.Any(w => w.Openings.Any(o => o.Id == s.Id)),
                 SelectionKind.PlacedObject => Layout.Objects.Any(o => o.Id == s.Id),
+                SelectionKind.Room => Layout.Rooms.Any(r => r.Id == s.Id),
                 _ => false,
             };
         }

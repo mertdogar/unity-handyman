@@ -128,6 +128,9 @@ namespace Handyman
         // The space that holds the point, or null.
         public static Space SpaceAt(this IReadOnlyList<Space> spaces, Vector2 point) => spaces.FirstOrDefault(s => s.Contains(point));
 
+        // The space around the room's point, or null when the walls no longer enclose it: the room is open.
+        public static Space SpaceOf(this Layout layout, Room room) => layout.EnclosedSpaces().SpaceAt(room.Position);
+
         // Nodes that end exactly one wall: where a gap keeps walls from enclosing a space.
         public static IReadOnlyList<Node> OpenEnds(this Layout layout) =>
             layout.Nodes.Where(n => layout.WallsAt(n).Count() == 1).OrderBy(n => n.Id, StringComparer.Ordinal).ToList();

@@ -34,6 +34,10 @@ namespace Handyman
         Button[] tools;
         Label selection, message, help;
         DropdownField animation;
+        VisualElement roomRow;
+        TextField roomName;
+        Button roomButton;
+        string roomShown;
 
         // Start, not OnEnable: the controller and view must have finished their own setup.
         void Start()
@@ -62,6 +66,7 @@ namespace Handyman
             controller.StateChanged -= Refresh;
             if (controller.View) controller.View.Rebuilt -= Refresh;
             controller.IsPointerOverUI = _ => false;
+            controller.typing = false;
         }
 
         public bool IsPointerOverUI(Vector2 screen)
@@ -96,8 +101,8 @@ namespace Handyman
             panel.Add(Classed(Classed(new Button(() => controller.Exit()) { text = text.walkAround }, "hm-button"), "hm-mode"));
 
             var toolRow = Classed(new VisualElement(), "hm-row");
-            tools = Enumerable.Range(0, 5).Select(i =>
-                Classed(new Button(() => controller.SetTool((BuildTool)i)) { text = text.Tool((BuildTool)i), tooltip = string.Format(text.toolKey, i + 1) }, "hm-button")).ToArray();
+            tools = Enumerable.Range(0, 6).Select(i =>
+                Classed(new Button(() => controller.SetTool((BuildTool)i)) { text = text.Tool((BuildTool)i), tooltip = i < 5 ? string.Format(text.toolKey, i + 1) : null }, "hm-button")).ToArray();
             foreach (var b in tools) toolRow.Add(b);
             panel.Add(toolRow);
 
@@ -114,10 +119,23 @@ namespace Handyman
             selection = Classed(new Label(), "hm-label");
             animation = Classed(new DropdownField(text.animation), "hm-animation");
             animation.RegisterValueChangedCallback(e => controller.SetSelectedAnimation(e.newValue));
+            roomRow = Classed(new VisualElement(), "hm-room");
+            roomName = Classed(new TextField(text.roomName) { maxLength = Room.MaxNameLength }, "hm-room-name");
+            roomButton = Classed(new Button(SubmitRoom), "hm-button");
+            roomName.RegisterCallback<FocusInEvent>(_ => controller.typing = true);
+            roomName.RegisterCallback<FocusOutEvent>(_ => controller.typing = false);
+            roomName.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode is KeyCode.Return or KeyCode.KeypadEnter) SubmitRoom();
+                if (e.keyCode == KeyCode.Escape) { roomName.Blur(); controller.Select(Selection.None); }
+            }, TrickleDown.TrickleDown);
+            roomRow.Add(roomName);
+            roomRow.Add(roomButton);
             message = Classed(Classed(new Label(), "hm-label"), "hm-message");
             catalog = new CatalogGrid(controller, text);
             help = Classed(Classed(new Label(), "hm-label"), "hm-help");
-            foreach (var e in new VisualElement[] { selection, animation, message, catalog, help }) scroll.Add(e);
+            foreach (var e in new VisualElement[] { selection, roomRow, animation, message, catalog, help }) scroll.Add(e);
+            roomShown = null;
             Refresh();
         }
 
@@ -128,6 +146,7 @@ namespace Handyman
             panel.style.display = active ? DisplayStyle.Flex : DisplayStyle.None;
             walk.style.display = active ? DisplayStyle.None : DisplayStyle.Flex;
             for (int i = 0; i < tools.Length; i++) tools[i].EnableInClassList("hm-button--active", (int)controller.Tool == i);
+            tools[(int)BuildTool.Room].style.display = controller.rooms ? DisplayStyle.Flex : DisplayStyle.None;
 
             var h = controller.View.History;
             undoButton.SetEnabled(h.CanUndo);
@@ -144,10 +163,30 @@ namespace Handyman
                 animation.choices = clips.ToList();
                 animation.SetValueWithoutNotify(controller.View.GetAnimation(controller.Selection.Id));
             }
+            var s = controller.Selection;
+            var editing = s.Kind == SelectionKind.Room ? controller.View.Layout.Rooms.FirstOrDefault(r => r.Id == s.Id) : null;
+            bool naming = controller.PendingRoom != null;
+            roomRow.style.display = editing != null || naming ? DisplayStyle.Flex : DisplayStyle.None;
+            roomButton.text = editing != null ? text.renameRoom : text.createRoom;
+            var shown = editing != null ? editing.Id : naming ? $"new {controller.PendingRoom}" : null;
+            if (shown != roomShown)
+            {
+                roomShown = shown;
+                roomName.SetValueWithoutNotify(editing?.Name ?? "");
+                if (naming) roomName.schedule.Execute(() => roomName.Focus());
+            }
+            if (shown == null && controller.typing) { roomName.Blur(); controller.typing = false; }
+
             message.text = controller.Message;
             message.style.display = string.IsNullOrEmpty(controller.Message) ? DisplayStyle.None : DisplayStyle.Flex;
             catalog.style.display = controller.Tool == BuildTool.Object ? DisplayStyle.Flex : DisplayStyle.None;
             help.text = text.Help(controller.Tool);
+        }
+
+        void SubmitRoom()
+        {
+            bool done = controller.PendingRoom != null ? controller.CreateRoom(roomName.value) : controller.RenameSelectedRoom(roomName.value);
+            if (done) roomName.Blur();
         }
 
         static T Classed<T>(T e, string cls) where T : VisualElement

@@ -35,6 +35,10 @@
 .hm-animation .unity-base-popup-field__input:hover { background-color: rgb(62, 67, 78); }
 .hm-animation .unity-base-popup-field__text { color: rgb(222, 226, 232); }
 .hm-animation .unity-base-popup-field__arrow { -unity-background-image-tint-color: rgb(222, 226, 232); }
+.hm-room { flex-direction: row; align-items: center; margin: 4px 0; }
+.hm-room-name { flex-grow: 1; margin: 0 4px 0 2px; }
+.hm-room-name > .unity-label { min-width: 0; font-size: 12px; color: rgb(230, 232, 236); }
+.hm-room-name .unity-base-text-field__input { font-size: 12px; border-width: 0; border-radius: 5px; padding: 4px 6px; background-color: rgb(46, 50, 58); color: rgb(222, 226, 232); }
 .hm-scroll { flex-grow: 1; flex-shrink: 1; }
 .hm-scroll .unity-scroller--vertical { width: 6px; margin-left: 2px; }
 .hm-scroll .unity-scroller__low-button, .hm-scroll .unity-scroller__high-button { display: none; }
@@ -77,4 +81,13 @@
     font-size: 12px;
     -unity-font-style: bold;
     translate: -50% -50%;
+}
+
+.hm-room-label {
+    background-color: rgba(38, 140, 90, 0.92);
+    font-size: 14px;
+}
+
+.hm-room-label--open {
+    background-color: rgba(190, 60, 60, 0.92);
 }
