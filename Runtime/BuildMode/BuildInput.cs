@@ -28,11 +28,16 @@ namespace Handyman
         public void Enable() => Asset.Enable();
         public void Disable() => Asset.Disable();
 
-        public bool Pressed(string name) => actions[name].WasPressedThisFrame();
-        public bool Released(string name) => actions[name].WasReleasedThisFrame();
-        public bool Held(string name) => actions[name].IsPressed();
-        public Vector2 Vector(string name) => actions[name].ReadValue<Vector2>();
-        public float Axis(string name) => actions[name].ReadValue<float>();
+        // While true, actions driven by a keyboard read as idle, e.g. while a text field has the keyboard.
+        public bool KeyboardTaken { get; set; }
+
+        public bool Pressed(string name) => Live(name) && actions[name].WasPressedThisFrame();
+        public bool Released(string name) => Live(name) && actions[name].WasReleasedThisFrame();
+        public bool Held(string name) => Live(name) && actions[name].IsPressed();
+        public Vector2 Vector(string name) => Live(name) ? actions[name].ReadValue<Vector2>() : default;
+        public float Axis(string name) => Live(name) ? actions[name].ReadValue<float>() : 0;
+
+        bool Live(string name) => !KeyboardTaken || actions[name].activeControl?.device is not Keyboard;
 
         public static InputActionAsset CreateDefaults()
         {

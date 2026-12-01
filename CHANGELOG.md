@@ -25,6 +25,7 @@
 - `LayoutView` syncs by id: edits rebuild only changed walls (and walls whose junctions moved) and move placed objects in place, keeping their GameObjects. New `Spawned` and `Despawning` events and `GetInstance(id)`.
 - Build mode: a floor grid and live wall lengths (`BuildModeController.Measurements`); a restyled panel that scales with screen size and fits its content.
 - Animated placed objects: a prefab's legacy `Animation` plays its default clip, or the clip named by the object's `animation` data (`LayoutView.AnimationKey`, `GetAnimations`, `GetAnimation`). Build mode shows an Animation dropdown for the selected object (`BuildModeController.SetSelectedAnimation`, `BuildModeText.animation`, `hm-animation`).
+- `BuildModeController.IsKeyboardTaken`: while it returns true, keyboard-driven actions read as idle (`BuildInput.KeyboardTaken`), so typing in a host's text field doesn't trigger Build mode's keys.
 - `LayoutView.Use` syncs by id instead of rebuilding, so a host can swap in a new history after a remote change. `LayoutHistory.Start`. Public setters for `BuildModeController.View`, `BuildCamera` and `StartInBuildMode`, and `BuildModePanel.StyleSheet`, for hosts that add them from code.
 - Fixed: a placed object's automatic collider shrank with its prefab root's scale; it now always matches the placeable's size.
 - "Furnished House" sample: 26 furniture and plant placeables with thumbnails, a URP wall style, a starter layout, a walking character in a hard hat, a palette-matched sky, an art bible and save/load.

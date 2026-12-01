@@ -157,6 +157,7 @@ Add it next to the `LayoutView`.
 | `Camera ViewCamera` | |
 | `LayoutView View`, `BuildCamera BuildCamera`, `bool StartInBuildMode` | The Inspector fields; set them before the controller is enabled |
 | `Func<Vector2, bool> IsPointerOverUI` | Set it so clicks on your UI don't build |
+| `Func<bool> IsKeyboardTaken` | Set it so typing in your text fields doesn't trigger Build mode's keys; pointer input stays live |
 | `event Action Entered, Exited, StateChanged` | `StateChanged`: tool, selection, message or mode changed |
 
 `BuildCamera` (optional, on a camera): `focus`, `yaw` (30), `pitch` (55), `distance` (16), `minDistance`/`maxDistance` (3/80), `minPitch`/`maxPitch` (10/89), `orbitDegreesPerPixel`, `keyDegreesPerSecond`; `Apply()` positions the camera.

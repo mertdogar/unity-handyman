@@ -66,6 +66,8 @@ namespace Handyman
         public Placeable ActivePlaceable { get; private set; }
         public string Message { get; private set; } = "";
         public Func<Vector2, bool> IsPointerOverUI = _ => false;
+        // Set it so typing in your text fields doesn't trigger Build mode's keys. Pointer input stays live.
+        public Func<bool> IsKeyboardTaken = () => false;
         public IReadOnlyList<Measurement> Measurements => measurements;
         public Camera ViewCamera => Cam;
 
@@ -198,6 +200,7 @@ namespace Handyman
 
         void Update()
         {
+            input.KeyboardTaken = IsKeyboardTaken();
             if (input.Pressed("ToggleBuildMode")) { if (Active) Exit(); else Enter(); }
             if (!Active)
             {

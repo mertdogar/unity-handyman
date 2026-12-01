@@ -295,6 +295,7 @@ public class MyBuildBar : MonoBehaviour
     void Start()
     {
         controller.IsPointerOverUI = _ => EventSystem.current.IsPointerOverGameObject();
+        controller.IsKeyboardTaken = () => EventSystem.current.currentSelectedGameObject is { } go && go.GetComponent<InputField>();
         wallButton.onClick.AddListener(() => controller.SetTool(BuildTool.Wall));
         undoButton.onClick.AddListener(controller.Undo);
         controller.StateChanged += Refresh;
