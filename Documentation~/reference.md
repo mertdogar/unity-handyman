@@ -168,6 +168,7 @@ Add it next to the `LayoutView`.
 | `Camera ViewCamera` | |
 | `LayoutView View`, `BuildCamera BuildCamera`, `bool StartInBuildMode` | The Inspector fields; set them before the controller is enabled |
 | `Func<Vector2, bool> IsPointerOverUI` | Set it so clicks on your UI don't build |
+| `Func<string, Action, bool> ConfirmRemoveRoom` | Called with the room id and the removal before Delete removes a room. Return true to take over (ask first, call the removal on confirm); false or unset removes at once |
 | `Func<bool> IsKeyboardTaken` | Set it so typing in your text fields doesn't trigger Build mode's keys; pointer input stays live |
 | `event Action Entered, Exited, StateChanged` | `StateChanged`: tool, selection, message or mode changed |
 

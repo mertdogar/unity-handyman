@@ -81,6 +81,9 @@ namespace Handyman
         public Func<Vector2, bool> IsPointerOverUI = _ => false;
         // Set it so typing in your text fields doesn't trigger Build mode's keys. Pointer input stays live.
         public Func<bool> IsKeyboardTaken = () => false;
+        // Called before Build mode removes a room, with its id and the removal. Return true to take over, e.g. to ask
+        // first and call the removal on confirm; return false, or leave it unset, to remove it at once.
+        public Func<string, Action, bool> ConfirmRemoveRoom;
         public IReadOnlyList<Measurement> Measurements => measurements;
         public IReadOnlyList<RoomLabel> RoomLabels => roomLabels;
         // Where the Room tool was clicked in an enclosed space that can become a room; CreateRoom names it.
@@ -238,7 +241,9 @@ namespace Handyman
                 _ => null,
             };
             if (c == null) return;
-            if (Run(c)) Select(Selection.None);
+            void Remove() { if (Run(c) && Selection.Equals(s)) Select(Selection.None); }
+            if (s.Kind == SelectionKind.Room && ConfirmRemoveRoom != null && ConfirmRemoveRoom(s.Id, Remove)) return;
+            Remove();
         }
 
         // ---------- frame loop ----------
