@@ -674,5 +674,29 @@ namespace Handyman.Tests
             H.Undo();
             Assert.AreEqual(id, Elements(LayoutElementKind.Track).Single().Id);
         }
+
+        [Test]
+        public void RoadHeightMovesRoadsJunctionsAndTracksTogether()
+        {
+            var corners = new Vector2[] { new(0, 0), new(20, 0), new(20, 20), new(0, 20) };
+            var roads = Enumerable.Range(0, 4).Select(i => H.Execute(new AddRoad(corners[i], corners[(i + 1) % 4], 6)).RoadId).ToArray();
+            var track = H.Execute(new AddTrack("Oval", roads)).TrackId;
+            var corner = H.Layout.FindNode(new Vector2(20, 0), Layout.Epsilon).Id;
+            Assert.AreEqual(0.02f, view.RoadHeight);
+
+            view.RoadHeight = -0.065f;
+            Bounds Of(string id) => view.GetInstance(id).GetComponent<MeshFilter>().sharedMesh.bounds;
+            Assert.AreEqual(-0.065f, Of(roads[0]).min.y, 1e-5, "surface");
+            Assert.AreEqual(-0.06f, Of(roads[0]).max.y, 1e-5, "markings and kerbs one step above");
+            Assert.AreEqual(-0.065f, Of(corner).center.y, 1e-5, "junction");
+            Assert.AreEqual(-0.055f, Of(track).center.y, 1e-5, "start line above the markings");
+
+            Physics.SyncTransforms();
+            Assert.IsTrue(Physics.Raycast(new Vector3(10, 10, 2), Vector3.down, out var hit, 20));
+            Assert.AreEqual(-0.065f, hit.point.y, 1e-4, "road collider");
+            Assert.IsTrue(Physics.Raycast(new Vector3(20, 10, 0), Vector3.down, out hit, 20));
+            Assert.AreEqual(LayoutElementKind.Junction, hit.collider.GetComponentInParent<LayoutElement>().Kind);
+            Assert.AreEqual(-0.065f, hit.point.y, 1e-4, "junction collider");
+        }
     }
 }

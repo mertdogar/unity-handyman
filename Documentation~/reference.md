@@ -107,6 +107,7 @@ Add it to the GameObject whose local floor plane holds the building.
 | `GameObject GetInstance(string id)` | The GameObject showing a wall, opening, road, junction (by its node's id), track or placed object, or `null` |
 | `string[] GetAnimations(string objectId)` | Clips the placed object's legacy `Animation` component can play; empty without one |
 | `string GetAnimation(string objectId)` | The clip it plays: its `animation` data (`AnimationKey`) when the clip exists, else the component's default clip |
+| **Road Height** | Inspector field; also the `RoadHeight` property (setting it rebuilds). How far above the view's floor roads, junctions and their colliders are built, 0.02 m by default; markings and kerbs sit 0.005 m above it and a track's start line and arrow 0.01 m above. Set it below zero to sit roads flush with ground modelled under the floor. |
 | `void Rebuild()` | Rebuilds everything (after changing a style's materials or models) |
 | `void ResetObjects()` | Puts every placed object back where the layout has it and stops its non-kinematic rigidbodies; Build mode calls it on entering. Edits move only the objects whose placement they change. |
 | `WallStyle StyleFor(Wall wall)`, `RoadStyle StyleFor(Road road)` | The style a wall or road uses |
@@ -118,7 +119,7 @@ Add it to the GameObject whose local floor plane holds the building.
 
 `LayoutElement` (on every built GameObject): `Kind` (`Wall`, `Opening`, `PlacedObject`, `Road`, `Junction`, `Track`) and `Id` (a junction's is its node's).
 
-A road is one flat mesh following its curve, with three submeshes (surface, centre-line markings, kerb strips), and a `MeshCollider` on its surface 0.02 m above the floor, with its style's physics material, so a downward raycast hits it and its `LayoutElement` reports `Road`. Its vertices are in the view's local space; the road's GameObject sits at the view's origin.
+A road is one flat mesh following its curve, with three submeshes (surface, centre-line markings, kerb strips), and a `MeshCollider` on its surface at **Road Height** (0.02 m above the floor by default), with its style's physics material, so a downward raycast hits it and its `LayoutElement` reports `Road`. Its vertices are in the view's local space; the road's GameObject sits at the view's origin.
 
 Where roads meet at a node at an angle (three or more, or two that don't run straight through), each road stops short of the node and a **junction** fills the gap: one flat mesh at the same height with the widest road's surface material, no markings, and a `MeshCollider` with its physics material. Its edges are each road's cut end and, between neighbouring roads, the corner where their edges meet, so the roads and the junction tile the surface without gaps or overlaps.
 

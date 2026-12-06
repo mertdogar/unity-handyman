@@ -23,6 +23,7 @@ namespace Handyman
         [SerializeField] List<WallStyle> styles = new();
         [SerializeField] RoadStyle defaultRoadStyle;
         [SerializeField] List<RoadStyle> roadStyles = new();
+        [SerializeField] float roadHeight = 0.02f;
         [SerializeField] Catalog catalog;
 
         LayoutHistory history;
@@ -79,6 +80,7 @@ namespace Handyman
         public List<WallStyle> Styles => styles;
         public RoadStyle DefaultRoadStyle { get => defaultRoadStyle; set { defaultRoadStyle = value; Rebuild(); } }
         public List<RoadStyle> RoadStyles => roadStyles;
+        public float RoadHeight { get => roadHeight; set { roadHeight = value; Rebuild(); } }
         public Catalog Catalog { get => catalog; set { catalog = value; Rebuild(); } }
 
         public LayoutHistory History
@@ -441,7 +443,7 @@ namespace Handyman
             foreach (var m in b.meshes) Kill(m);
         }
 
-        const float RoadTop = 0.02f, Paint = 0.005f, Kerb = 0.3f, Line = 0.15f, Dash = 1.5f;
+        const float Paint = 0.005f, Kerb = 0.3f, Line = 0.15f, Dash = 1.5f;
 
         static string Signature(Road r, RoadStyle style) =>
             Signature(r.Start.Position.x, r.Start.Position.y, r.End.Position.x, r.End.Position.y, r.Width, r.StartHandle.x, r.StartHandle.y, r.EndHandle.x, r.EndHandle.y)
@@ -460,7 +462,7 @@ namespace Handyman
             b.go = t.gameObject;
 
             var line = LayoutGeometry.Centreline(r);
-            float start = trim0, end = Mathf.Max(start, line[^1].s - trim1), kerb = Mathf.Min(Kerb, r.Width / 4), paintY = RoadTop + Paint;
+            float start = trim0, end = Mathf.Max(start, line[^1].s - trim1), kerb = Mathf.Min(Kerb, r.Width / 4), paintY = roadHeight + Paint;
 
             // From `from` to `to` metres along the road, between `x0` and `x1` metres left of its centre line.
             void Strip(BoxMesh m, float from, float to, float x0, float x1, float y, int submesh)
@@ -475,7 +477,7 @@ namespace Handyman
             }
 
             var mesh = new BoxMesh();
-            Strip(mesh, start, end, -r.Width / 2, r.Width / 2, RoadTop, 0);
+            Strip(mesh, start, end, -r.Width / 2, r.Width / 2, roadHeight, 0);
             float half = Mathf.Min(Line, r.Width / 10) / 2;
             for (float d = start + Dash / 2; d < end; d += Dash * 2) Strip(mesh, d, Mathf.Min(d + Dash, end), -half, half, paintY, 1);
             Strip(mesh, start, end, -r.Width / 2, -r.Width / 2 + kerb, paintY, 2);
@@ -483,7 +485,7 @@ namespace Handyman
             Render(t.gameObject, mesh, r.Id, b.meshes, Mat(style ? style.surface : null), Mat(style ? style.markings : null), Mat(style ? style.kerbs : null));
 
             var surface = new BoxMesh();
-            Strip(surface, start, end, -r.Width / 2, r.Width / 2, RoadTop, 0);
+            Strip(surface, start, end, -r.Width / 2, r.Width / 2, roadHeight, 0);
             AddSurfaceCollider(t.gameObject, surface, r.Id, b.meshes, style);
 
             Spawned?.Invoke(t.GetComponent<LayoutElement>());
@@ -498,7 +500,7 @@ namespace Handyman
             var t = Child(built, n.Id, LayoutElementKind.Junction);
             b.go = t.gameObject;
             var mesh = new BoxMesh();
-            mesh.Fan(new Vector3(n.Position.x, RoadTop, n.Position.y), outline.Select(p => new Vector3(p.x, RoadTop, p.y)).ToList());
+            mesh.Fan(new Vector3(n.Position.x, roadHeight, n.Position.y), outline.Select(p => new Vector3(p.x, roadHeight, p.y)).ToList());
             Render(t.gameObject, mesh, n.Id, b.meshes, Mat(style ? style.surface : null));
             AddSurfaceCollider(t.gameObject, mesh, n.Id, b.meshes, style);
             Spawned?.Invoke(t.GetComponent<LayoutElement>());
@@ -514,7 +516,7 @@ namespace Handyman
             var b = new BuiltRoad { signature = signature };
             var go = Child(built, t.Id, LayoutElementKind.Track).gameObject;
             b.go = go;
-            float y = RoadTop + 2 * Paint;
+            float y = roadHeight + 2 * Paint;
             Vector3 V(Vector2 p) => new(p.x, y, p.y);
             var mesh = new BoxMesh();
             Vector2 across = Vector2.Perpendicular(start.forward) * start.road.Width / 2, along = start.forward * StartLineDepth / 2;
