@@ -511,7 +511,12 @@ namespace Handyman
             t.localRotation = Quaternion.Euler(0, o.Rotation, 0);
             t.localScale = Vector3.Scale(p.prefab.transform.localScale, o.Scale);
             foreach (var body in b.go.GetComponentsInChildren<Rigidbody>())
-                if (!body.isKinematic) body.linearVelocity = body.angularVelocity = Vector3.zero;
+            {
+                if (body.isKinematic) continue;
+                body.position = body.transform.position;
+                body.rotation = body.transform.rotation;
+                body.linearVelocity = body.angularVelocity = Vector3.zero;
+            }
             b.pose = PoseOf(o);
         }
 

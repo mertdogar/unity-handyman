@@ -221,6 +221,30 @@ namespace Handyman.Tests
         }
 
         [UnityTest]
+        public IEnumerator AVehiclePlacedWhileTheGameRunsStartsWhereItIsPlaced()
+        {
+            Ground(Vector3.zero, new Vector3(400, 1, 400));
+            var shelf = new GameObject("Prefabs");
+            shelf.SetActive(false);
+            made.Add(shelf);
+            var prefab = Car(Vector3.zero, 0.5f, shelf.transform);
+            prefab.GetComponent<Rigidbody>().interpolation = RigidbodyInterpolation.Interpolate;
+            var catalog = ScriptableObject.CreateInstance<Catalog>();
+            catalog.placeables.Add(new Placeable { id = "car", prefab = prefab.gameObject });
+            made.Add(catalog);
+            var root = new GameObject("Layout");
+            made.Add(root);
+            var view = root.AddComponent<LayoutView>();
+            view.Catalog = catalog;
+
+            var id = view.History.Execute(new PlaceObject("car", new Vector2(20, -10), 90)).ObjectId;
+            var car = view.GetInstance(id).GetComponent<Vehicle>();
+            yield return Run(1, (car, default));
+            Assert.Less(Vector2.Distance(new Vector2(car.transform.position.x, car.transform.position.z), new Vector2(20, -10)), 0.05f);
+            Assert.AreEqual(90f, Yaw(car), 1);
+        }
+
+        [UnityTest]
         public IEnumerator WheelsGripWithTheirRoadStyleOnTheRoadAndTheGroundOffIt()
         {
             Ground(Vector3.zero, new Vector3(100, 1, 100), 0.3f);
