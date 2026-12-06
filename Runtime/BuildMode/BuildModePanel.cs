@@ -101,7 +101,7 @@ namespace Handyman
             panel.Add(Classed(Classed(new Button(() => controller.Exit()) { text = text.walkAround }, "hm-button"), "hm-mode"));
 
             var toolRow = Classed(new VisualElement(), "hm-row");
-            tools = Enumerable.Range(0, 6).Select(i =>
+            tools = Enumerable.Range(0, System.Enum.GetValues(typeof(BuildTool)).Length).Select(i =>
                 Classed(new Button(() => controller.SetTool((BuildTool)i)) { text = text.Tool((BuildTool)i), tooltip = i < 5 ? string.Format(text.toolKey, i + 1) : null }, "hm-button")).ToArray();
             foreach (var b in tools) toolRow.Add(b);
             panel.Add(toolRow);
@@ -147,6 +147,7 @@ namespace Handyman
             walk.style.display = active ? DisplayStyle.None : DisplayStyle.Flex;
             for (int i = 0; i < tools.Length; i++) tools[i].EnableInClassList("hm-button--active", (int)controller.Tool == i);
             tools[(int)BuildTool.Room].style.display = controller.rooms ? DisplayStyle.Flex : DisplayStyle.None;
+            tools[(int)BuildTool.Road].style.display = controller.roads ? DisplayStyle.Flex : DisplayStyle.None;
 
             var h = controller.View.History;
             undoButton.SetEnabled(h.CanUndo);

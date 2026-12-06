@@ -10,7 +10,7 @@ namespace Handyman
     public enum DoorState { Closed, Opening, Open, Closing }
 
     // Shows a layout in the scene and keeps it in sync. Each edit rebuilds only the walls whose shape changed
-    // (an edited wall, or one whose junction moved) and moves placed objects in place, so their GameObjects and
+    // (an edited wall, or one whose junction moved) and the roads that changed, and moves placed objects in place, so their GameObjects and
     // any state on them survive. Layout coordinates are this transform's local XZ plane.
     [DisallowMultipleComponent]
     public sealed class LayoutView : MonoBehaviour
@@ -21,11 +21,14 @@ namespace Handyman
 
         [SerializeField] WallStyle defaultStyle;
         [SerializeField] List<WallStyle> styles = new();
+        [SerializeField] RoadStyle defaultRoadStyle;
+        [SerializeField] List<RoadStyle> roadStyles = new();
         [SerializeField] Catalog catalog;
 
         LayoutHistory history;
         Transform built;
         readonly Dictionary<string, BuiltWall> walls = new();
+        readonly Dictionary<string, BuiltRoad> roads = new();
         readonly Dictionary<string, GameObject> openings = new();
         readonly Dictionary<string, BuiltObject> objects = new();
         readonly Dictionary<string, Door> doors = new();
@@ -37,6 +40,13 @@ namespace Handyman
             public string signature;
             public readonly List<Mesh> meshes = new();
             public readonly List<string> openingIds = new();
+        }
+
+        sealed class BuiltRoad
+        {
+            public GameObject go;
+            public string signature;
+            public readonly List<Mesh> meshes = new();
         }
 
         sealed class BuiltObject
@@ -57,13 +67,15 @@ namespace Handyman
         // After every sync, once the scene matches the layout.
         public event Action Rebuilt;
         public event Action<string, DoorState> DoorStateChanged;
-        // A wall, opening or placed object was just built. Attach your own components here.
+        // A wall, opening, road or placed object was just built. Attach your own components here.
         public event Action<LayoutElement> Spawned;
-        // A wall, opening or placed object is about to be destroyed.
+        // A wall, opening, road or placed object is about to be destroyed.
         public event Action<LayoutElement> Despawning;
 
         public WallStyle DefaultStyle { get => defaultStyle; set { defaultStyle = value; Rebuild(); } }
         public List<WallStyle> Styles => styles;
+        public RoadStyle DefaultRoadStyle { get => defaultRoadStyle; set { defaultRoadStyle = value; Rebuild(); } }
+        public List<RoadStyle> RoadStyles => roadStyles;
         public Catalog Catalog { get => catalog; set { catalog = value; Rebuild(); } }
 
         public LayoutHistory History
@@ -89,6 +101,7 @@ namespace Handyman
         {
             var layout = LayoutJson.FromJson(json);
             foreach (var w in layout.Walls) StyleFor(w);
+            foreach (var r in layout.Roads) StyleFor(r);
             foreach (var o in layout.Objects) PlaceableFor(o);
             RemoveAll();
             doors.Clear();
@@ -101,11 +114,18 @@ namespace Handyman
             return styles.FirstOrDefault(s => s && s.id == w.StyleId) ?? throw new LayoutException($"Wall \"{w.Id}\" uses unknown style \"{w.StyleId}\"");
         }
 
-        // The GameObject currently showing a wall, opening or placed object, or null.
+        public RoadStyle StyleFor(Road r)
+        {
+            if (string.IsNullOrEmpty(r.StyleId) || (defaultRoadStyle && defaultRoadStyle.id == r.StyleId)) return defaultRoadStyle;
+            return roadStyles.FirstOrDefault(s => s && s.id == r.StyleId) ?? throw new LayoutException($"Road \"{r.Id}\" uses unknown road style \"{r.StyleId}\"");
+        }
+
+        // The GameObject currently showing a wall, opening, road or placed object, or null.
         public GameObject GetInstance(string id)
         {
             _ = History;
             if (walls.TryGetValue(id, out var w)) return w.go;
+            if (roads.TryGetValue(id, out var r)) return r.go;
             if (openings.TryGetValue(id, out var o)) return o;
             return objects.TryGetValue(id, out var p) ? p.go : null;
         }
@@ -192,6 +212,7 @@ namespace Handyman
         {
             if (history != null) history.Changed -= Sync;
             foreach (var w in walls.Values) foreach (var m in w.meshes) Kill(m);
+            foreach (var r in roads.Values) foreach (var m in r.meshes) Kill(m);
         }
 
         // Rebuilds everything from scratch, e.g. after changing a style's materials.
@@ -205,6 +226,7 @@ namespace Handyman
         void RemoveAll()
         {
             foreach (var id in walls.Keys.ToList()) RemoveWall(id);
+            foreach (var id in roads.Keys.ToList()) RemoveRoad(id);
             foreach (var id in objects.Keys.ToList()) RemoveObject(id);
         }
 
@@ -218,6 +240,7 @@ namespace Handyman
             }
             var layout = history.Layout;
             var styleOf = layout.Walls.ToDictionary(w => w.Id, StyleFor);
+            var roadStyleOf = layout.Roads.ToDictionary(r => r.Id, StyleFor);
             var placeableOf = layout.Objects.ToDictionary(o => o.Id, PlaceableFor);
             var previous = new Dictionary<string, Door>(doors);
             doors.Clear();
@@ -236,6 +259,20 @@ namespace Handyman
             }
             var liveWalls = new HashSet<string>(layout.Walls.Select(w => w.Id));
             foreach (var id in walls.Keys.Where(id => !liveWalls.Contains(id)).ToList()) RemoveWall(id);
+
+            foreach (var r in layout.Roads)
+            {
+                var style = roadStyleOf[r.Id];
+                var signature = Signature(r, style);
+                if (roads.TryGetValue(r.Id, out var b))
+                {
+                    if (b.signature == signature) continue;
+                    RemoveRoad(r.Id);
+                }
+                roads[r.Id] = BuildRoad(r, style, signature);
+            }
+            var liveRoads = new HashSet<string>(layout.Roads.Select(r => r.Id));
+            foreach (var id in roads.Keys.Where(id => !liveRoads.Contains(id)).ToList()) RemoveRoad(id);
 
             foreach (var o in layout.Objects)
             {
@@ -355,6 +392,48 @@ namespace Handyman
                 if (openings.TryGetValue(o, out var go) && go) Despawning?.Invoke(go.GetComponent<LayoutElement>());
                 openings.Remove(o);
             }
+            if (b.go) Despawning?.Invoke(b.go.GetComponent<LayoutElement>());
+            Discard(b.go);
+            foreach (var m in b.meshes) Kill(m);
+        }
+
+        const float RoadTop = 0.02f, Paint = 0.005f, Kerb = 0.3f, Line = 0.15f, Dash = 1.5f;
+
+        static string Signature(Road r, RoadStyle style) =>
+            string.Join(",", new[] { r.Start.Position.x, r.Start.Position.y, r.End.Position.x, r.End.Position.y, r.Width }.Select(f => f.ToString("R", CultureInfo.InvariantCulture)))
+            + "|" + (style ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(style) : 0);
+
+        // A flat slab with one collider, a dashed centre line and a kerb strip along each edge, all within its width.
+        BuiltRoad BuildRoad(Road r, RoadStyle style, string signature)
+        {
+            var b = new BuiltRoad { signature = signature };
+            var t = Child(built, r.Id, LayoutElementKind.Road);
+            b.go = t.gameObject;
+            t.localPosition = new Vector3(r.Start.Position.x, 0, r.Start.Position.y);
+            t.localRotation = Quaternion.LookRotation(new Vector3(r.Direction.x, 0, r.Direction.y));
+
+            float length = r.Length, kerb = Mathf.Min(Kerb, r.Width / 4), paintY = RoadTop + Paint / 2;
+            var mesh = new BoxMesh();
+            Vector3 c = new(0, RoadTop / 2, length / 2), s = new(r.Width, RoadTop, length);
+            mesh.Add(c, s, 0);
+            AddBox(t.gameObject, c, s);
+            for (float a = Dash / 2; a < length; a += Dash * 2)
+            {
+                float dash = Mathf.Min(Dash, length - a);
+                mesh.Add(new Vector3(0, paintY, a + dash / 2), new Vector3(Mathf.Min(Line, r.Width / 10), Paint, dash), 1);
+            }
+            foreach (var side in new[] { -1, 1 })
+                mesh.Add(new Vector3(side * (r.Width - kerb) / 2, paintY, length / 2), new Vector3(kerb, Paint, length), 2);
+            Render(t.gameObject, mesh, r.Id, b.meshes, Mat(style ? style.surface : null), Mat(style ? style.markings : null), Mat(style ? style.kerbs : null));
+
+            Spawned?.Invoke(t.GetComponent<LayoutElement>());
+            return b;
+        }
+
+        void RemoveRoad(string id)
+        {
+            var b = roads[id];
+            roads.Remove(id);
             if (b.go) Despawning?.Invoke(b.go.GetComponent<LayoutElement>());
             Discard(b.go);
             foreach (var m in b.meshes) Kill(m);

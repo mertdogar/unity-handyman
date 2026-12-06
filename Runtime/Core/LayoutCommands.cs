@@ -10,8 +10,12 @@ namespace Handyman
     {
         internal abstract void Apply(Layout layout);
 
-        protected static void ValidateAround(Layout layout, params Node[] nodes) =>
+        protected static void ValidateAround(Layout layout, params Node[] nodes)
+        {
             layout.Validate(layout.walls.Where(w => nodes.Any(w.Touches)).ToList());
+            layout.ValidateRoads(layout.roads.Where(r => nodes.Any(r.Touches)).ToList());
+            foreach (var n in nodes) layout.ValidateNode(n);
+        }
     }
 
     // Ends that land exactly on a node reuse it; ends on another wall's centerline split that wall into a T junction.
@@ -124,6 +128,44 @@ namespace Handyman
         {
             var n = layout.GetNode(NodeId);
             layout.walls.RemoveAll(w => w.Touches(n));
+            layout.roads.RemoveAll(r => r.Touches(n));
+            layout.Prune();
+        }
+    }
+
+    // Ends that land exactly on a road's node reuse it; an end on a wall's node is refused. Ends never split a road or wall.
+    public sealed class AddRoad : LayoutCommand
+    {
+        public readonly Vector2 From, To;
+        public readonly float Width;
+        public readonly string StyleId;
+        public string RoadId { get; private set; }
+
+        public AddRoad(Vector2 from, Vector2 to, float width, string styleId = null)
+        {
+            From = from; To = to; Width = width; StyleId = styleId;
+        }
+
+        internal override void Apply(Layout layout)
+        {
+            if (Vector2.Distance(From, To) < Layout.MinRoadLength) throw new LayoutException($"A road must be at least {Layout.MinRoadLength} m long");
+            if (Width <= 0) throw new LayoutException("A road needs a positive width");
+            var a = layout.FindNode(From, Layout.Epsilon) ?? layout.AddNode(From);
+            var b = layout.FindNode(To, Layout.Epsilon) ?? layout.AddNode(To);
+            RoadId = layout.AddRoad(a, b, Width, StyleId).Id;
+            ValidateAround(layout, a, b);
+        }
+    }
+
+    // Nodes left with no roads are removed too.
+    public sealed class RemoveRoad : LayoutCommand
+    {
+        public readonly string RoadId;
+        public RemoveRoad(string roadId) { RoadId = roadId; }
+
+        internal override void Apply(Layout layout)
+        {
+            layout.roads.Remove(layout.GetRoad(RoadId));
             layout.Prune();
         }
     }

@@ -429,5 +429,79 @@ namespace Handyman.Tests
         {
             Assert.Throws<LayoutException>(() => H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f, "marble")));
         }
+
+        [Test]
+        public void EachRoadIsAFlatMeshWithAColliderThatRaycastsReportAsARoad()
+        {
+            var id = H.Execute(new AddRoad(Vector2.zero, new Vector2(10, 0), 6)).RoadId;
+            var road = Elements(LayoutElementKind.Road).Single();
+            Assert.AreEqual(id, road.Id);
+            var bounds = road.GetComponent<MeshFilter>().sharedMesh.bounds;
+            Assert.AreEqual(6f, bounds.size.x, 1e-3);
+            Assert.AreEqual(10f, bounds.size.z, 1e-3);
+            Assert.Less(bounds.size.y, 0.05f);
+            Assert.AreEqual(1, road.GetComponents<BoxCollider>().Length);
+
+            Physics.SyncTransforms();
+            Assert.IsTrue(Physics.Raycast(new Vector3(5, 10, 2), Vector3.down, out var hit, 20));
+            var el = hit.collider.GetComponentInParent<LayoutElement>();
+            Assert.AreEqual(LayoutElementKind.Road, el.Kind);
+            Assert.AreEqual(id, el.Id);
+        }
+
+        [Test]
+        public void RoadsRebuildOnlyWhenTheyChange()
+        {
+            var a = H.Execute(new AddRoad(Vector2.zero, new Vector2(10, 0), 6)).RoadId;
+            var b = H.Execute(new AddRoad(new Vector2(10, 0), new Vector2(10, 10), 6)).RoadId;
+            var (first, second) = (view.GetInstance(a), view.GetInstance(b));
+            H.Execute(new PlaceObject("sofa", new Vector2(2, 2)));
+            Assert.AreSame(first, view.GetInstance(a));
+            Assert.AreSame(second, view.GetInstance(b));
+
+            H.Execute(new MoveNode(H.Layout.GetRoad(b).End.Id, new Vector2(12, 10)));
+            Assert.AreSame(first, view.GetInstance(a));
+            Assert.AreNotSame(second, view.GetInstance(b));
+
+            H.Execute(new RemoveRoad(b));
+            Assert.IsNull(view.GetInstance(b));
+            Assert.AreEqual(1, Elements(LayoutElementKind.Road).Length);
+            H.Undo();
+            Assert.AreEqual(2, Elements(LayoutElementKind.Road).Length);
+        }
+
+        [Test]
+        public void RoadsUseTheirStylesMaterials()
+        {
+            var probe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var style = ScriptableObject.CreateInstance<RoadStyle>();
+            try
+            {
+                var basis = probe.GetComponent<Renderer>().sharedMaterial;
+                style.id = "tarmac";
+                (style.surface, style.markings, style.kerbs) = (new Material(basis), new Material(basis), new Material(basis));
+                view.RoadStyles.Add(style);
+                var id = H.Execute(new AddRoad(Vector2.zero, new Vector2(10, 0), 6, "tarmac")).RoadId;
+                CollectionAssert.AreEqual(new[] { style.surface, style.markings, style.kerbs }, view.GetInstance(id).GetComponent<MeshRenderer>().sharedMaterials);
+                Assert.Throws<LayoutException>(() => H.Execute(new AddRoad(new Vector2(0, 20), new Vector2(10, 20), 6, "gravel")));
+            }
+            finally
+            {
+                Object.DestroyImmediate(probe);
+                Object.DestroyImmediate(style.surface);
+                Object.DestroyImmediate(style.markings);
+                Object.DestroyImmediate(style.kerbs);
+                Object.DestroyImmediate(style);
+            }
+        }
+
+        [Test]
+        public void LoadRefusesAnUnknownRoadStyle()
+        {
+            var h = new LayoutHistory();
+            h.Execute(new AddRoad(Vector2.zero, new Vector2(10, 0), 6, "gravel"));
+            Assert.Throws<LayoutException>(() => view.Load(LayoutJson.ToJson(h.Layout)));
+            Assert.IsEmpty(view.Layout.Roads);
+        }
     }
 }

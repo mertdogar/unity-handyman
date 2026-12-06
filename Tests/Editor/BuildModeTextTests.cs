@@ -19,6 +19,7 @@ namespace Handyman.Tests
             var t = new BuildModeText { tools = new[] { "Seç" } };
             Assert.AreEqual("Seç", t.Tool(BuildTool.Select));
             Assert.AreEqual("Wall", t.Tool(BuildTool.Wall));
+            Assert.AreEqual("Road", t.Tool(BuildTool.Road));
         }
 
         [Test]

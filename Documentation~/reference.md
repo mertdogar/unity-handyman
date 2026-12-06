@@ -6,7 +6,7 @@ Exact names, defaults and formats. Every type is in the `Handyman` namespace. Fo
 - [LayoutHistory](#layouthistory)
 - [Layout model](#layout-model)
 - [LayoutView](#layoutview)
-- [Assets: WallStyle and Catalog](#assets-wallstyle-and-catalog)
+- [Assets: WallStyle, RoadStyle and Catalog](#assets-wallstyle-roadstyle-and-catalog)
 - [BuildModeController](#buildmodecontroller)
 - [Build mode controls](#build-mode-controls)
 - [Build mode UI](#build-mode-ui)
@@ -21,11 +21,13 @@ Run them with `history.Execute(command)`; `Execute` returns the command, so read
 | Command | Does | Result |
 |---|---|---|
 | `AddWall(Vector2 from, Vector2 to, float thickness, float height, string styleId = null)` | Adds a wall. An end on an existing node joins it; an end on a wall splits it into a T junction. | `WallId` |
-| `MoveNode(string nodeId, Vector2 to, bool connect = true)` | Moves a node and the wall ends on it. With `connect`, landing on another node merges into it and landing on a wall makes a T junction. | `ResultNodeId` (the merged node, if any) |
+| `MoveNode(string nodeId, Vector2 to, bool connect = true)` | Moves a node and the wall or road ends on it. With `connect`, landing on another node merges into it and landing on a wall makes a T junction; a wall's node and a road's node never merge. | `ResultNodeId` (the merged node, if any) |
 | `MoveWall(string wallId, Vector2 delta)` | Moves both of a wall's nodes, and the ends of walls connected to them. | |
 | `SetWall(string wallId, float thickness, float height, string styleId = null)` | Sets size and style. A `null` style means the view's default. | |
 | `RemoveWall(string wallId)` | Removes a wall, its openings, and nodes left with no walls. | |
-| `RemoveNode(string nodeId)` | Removes every wall on a node. | |
+| `RemoveNode(string nodeId)` | Removes every wall or road on a node. | |
+| `AddRoad(Vector2 from, Vector2 to, float width, string styleId = null)` | Adds a flat road. An end on a road's node joins it; an end on a wall's node is refused. Ends never split a wall or road. | `RoadId` |
+| `RemoveRoad(string roadId)` | Removes a road, and nodes left with no roads. | |
 | `AddOpening(string wallId, OpeningKind kind, OpeningShape shape)` | Cuts a `Window` or `Door` into a wall. It must fit within the wall's length and height and not overlap another opening. | `OpeningId` |
 | `SetOpening(string openingId, OpeningShape shape)` | Changes an opening's position, size, sill or hinge. | |
 | `RemoveOpening(string openingId)` | Removes an opening. | |
@@ -40,7 +42,7 @@ Run them with `history.Execute(command)`; `Execute` returns the command, so read
 
 `OpeningShape` fields: `Offset` (from the wall's start to the opening's near edge), `Width`, `Height`, `Sill` (windows: bottom edge above the floor; doors are always at 0), `HingeAtEnd` (doors: hinge on the far side), `SwingFlipped` (doors: open to the other side).
 
-Built-in limits: a wall is at least `Layout.MinWallLength` (0.05 m) long, with positive thickness and height; scale is positive on every axis; a room's name is not blank, at most `Room.MaxNameLength` (32) characters, and unique ignoring case. Wall edits are never refused because of a room: a room whose walls stop enclosing its point is kept, and is open.
+Built-in limits: a wall is at least `Layout.MinWallLength` (0.05 m) long, with positive thickness and height; a road is at least `Layout.MinRoadLength` (0.05 m) long, with positive width; a node joins walls or roads, never both; scale is positive on every axis; a room's name is not blank, at most `Room.MaxNameLength` (32) characters, and unique ignoring case. Wall edits are never refused because of a room: a room whose walls stop enclosing its point is kept, and is open.
 
 ## LayoutHistory
 
@@ -69,9 +71,10 @@ Read-only to your code; change it with commands.
 
 | Type | Members |
 |---|---|
-| `Layout` | `Nodes`, `Walls`, `Objects`, `Rooms`; `GetNode(id)`, `GetWall(id)`, `GetObject(id)`, `GetRoom(id)`, `GetOpening(id, out Wall wall)` (throw `LayoutException` if missing); `CheckRoomName(name, roomId = null)`, `CheckRoomPosition(point, roomId = null)` (null, or why a room can't have it); `WallsAt(node)`; `FindNode(point, radius)`; `FindWallInterior(point, margin, out along)`; `Clone()`; constants `Epsilon` (1 mm), `MinWallLength` |
+| `Layout` | `Nodes`, `Walls`, `Roads`, `Objects`, `Rooms`; `GetNode(id)`, `GetWall(id)`, `GetRoad(id)`, `GetObject(id)`, `GetRoom(id)`, `GetOpening(id, out Wall wall)` (throw `LayoutException` if missing); `CheckRoomName(name, roomId = null)`, `CheckRoomPosition(point, roomId = null)` (null, or why a room can't have it); `WallsAt(node)`, `RoadsAt(node)`; `FindNode(point, radius)`; `FindWallInterior(point, margin, out along)`; `Clone()`; constants `Epsilon` (1 mm), `MinWallLength`, `MinRoadLength` |
 | `Node` | `Id`, `Position` |
 | `Wall` | `Id`, `Start`, `End` (nodes), `Thickness`, `Height`, `StyleId`, `Openings`, `Data`; `Length`, `Direction`, `PointAt(along)`, `Along(point)`, `Across(point)`, `Touches(node)` |
+| `Road` | `Id`, `Start`, `End` (nodes), `Width`, `StyleId`; `Length`, `Direction`, `Touches(node)` |
 | `Opening` | `Id`, `Kind` (`Window`, `Door`), `Shape`, `Bottom`, `Data` |
 | `Room` | `Id`, `Name`, `Position` (a point inside its space), `Data`; constant `MaxNameLength` (32) |
 | `PlacedObject` | `Id`, `PlaceableId`, `Position`, `Elevation`, `Rotation` (yaw), `Scale` (per axis, multiplies the prefab's scale), `Data` |
@@ -87,26 +90,28 @@ Add it to the GameObject whose local floor plane holds the building.
 
 | Member | |
 |---|---|
-| **Default Style**, **Styles**, **Catalog** | Inspector fields; also `DefaultStyle`, `Styles`, `Catalog` properties (setting one rebuilds) |
+| **Default Style**, **Styles**, **Default Road Style**, **Road Styles**, **Catalog** | Inspector fields; also `DefaultStyle`, `Styles`, `DefaultRoadStyle`, `RoadStyles`, `Catalog` properties (setting one rebuilds) |
 | `LayoutHistory History` | The history it shows; created empty on first use |
 | `Layout Layout` | `History.Layout` |
 | `void Use(LayoutHistory history)` | Shows another history, keeping the GameObjects of walls and objects whose ids are still there |
 | `string Save(bool pretty = true)` | The layout as JSON |
-| `void Load(string json)` | Replaces the layout and starts a fresh history. Throws `LayoutException` for a broken file, or one using a style or placeable this view doesn't have, and keeps the current layout. |
-| `GameObject GetInstance(string id)` | The GameObject showing a wall, opening or placed object, or `null` |
+| `void Load(string json)` | Replaces the layout and starts a fresh history. Throws `LayoutException` for a broken file, or one using a wall style, road style or placeable this view doesn't have, and keeps the current layout. |
+| `GameObject GetInstance(string id)` | The GameObject showing a wall, opening, road or placed object, or `null` |
 | `string[] GetAnimations(string objectId)` | Clips the placed object's legacy `Animation` component can play; empty without one |
 | `string GetAnimation(string objectId)` | The clip it plays: its `animation` data (`AnimationKey`) when the clip exists, else the component's default clip |
 | `void Rebuild()` | Rebuilds everything (after changing a style's materials or models) |
-| `WallStyle StyleFor(Wall wall)` | The style a wall uses |
+| `WallStyle StyleFor(Wall wall)`, `RoadStyle StyleFor(Road road)` | The style a wall or road uses |
 | `OpenDoor(id)`, `CloseDoor(id)`, `ToggleDoor(id)`, `GetDoorState(id)` | Doors take `DoorSeconds` (0.25 s) to swing. `DoorState`: `Closed`, `Opening`, `Open`, `Closing`. |
-| `event Action<LayoutElement> Spawned` | A wall, opening or placed object was built |
+| `event Action<LayoutElement> Spawned` | A wall, opening, road or placed object was built |
 | `event Action<LayoutElement> Despawning` | One is about to be destroyed |
 | `event Action Rebuilt` | The scene matches the layout again |
 | `event Action<string, DoorState> DoorStateChanged` | A door changed state |
 
-`LayoutElement` (on every built GameObject): `Kind` (`Wall`, `Opening`, `PlacedObject`) and `Id`.
+`LayoutElement` (on every built GameObject): `Kind` (`Wall`, `Opening`, `PlacedObject`, `Road`) and `Id`.
 
-## Assets: WallStyle and Catalog
+A road is one flat mesh with three submeshes (surface, centre-line markings, kerb strips) and one `BoxCollider` 0.02 m deep on the floor, so a downward raycast hits it and its `LayoutElement` reports `Road`.
+
+## Assets: WallStyle, RoadStyle and Catalog
 
 **Wall Style** (Create → Handyman → Wall Style)
 
@@ -118,6 +123,14 @@ Add it to the GameObject whose local floor plane holds the building.
 | Window Prefab | none | Replaces glass and sill; stretched to fill each window |
 | Door Prefab | none | The leaf that swings, hinged on its −X side |
 | Door Frame Prefab | none | Stays in each doorway |
+
+**Road Style** (Create → Handyman → Road Style)
+
+| Field | Default | |
+|---|---|---|
+| Id | `default` | What roads store; unique among a view's road styles |
+| Surface, Markings, Kerbs | none | Materials for the driving surface, the dashed centre line and the strip along each edge; empty uses the pipeline's default |
+| Width | 6 | For newly drawn roads |
 
 **Catalog** (Create → Handyman → Catalog): a list of **Placeables**, plus `Find(id)`.
 
@@ -148,16 +161,17 @@ Add it next to the `LayoutView`.
 | Node Snap Radius, Door Reach | 0.35, 2.5 | |
 | Highlight, Handle Color | orange, blue | Selection and node-handle colours |
 | Show Grid, Grid Color, Grid Radius | on, white 22 %, 12 | The floor grid; alpha sets the 1 m lines |
-| Joined Wall Message | "Joined an existing wall; chain ended." | |
+| Joined Wall Message, Joined Road Message | "Joined an existing wall; chain ended.", "Joined an existing road; chain ended." | |
 | Rooms | on | Offer the Room tool; turn it off for a game without rooms |
 | Room Color, Gap Color | green, red | Room outlines, and wall ends that leave a gap, while the Room tool is active |
+| Roads | on | Offer the Road tool; turn it off for a game without roads |
 
 | Member | |
 |---|---|
 | `Enter()`, `Exit()`, `bool Active` | Switch modes; raise `Entered` / `Exited` |
-| `SetTool(BuildTool)`, `BuildTool Tool` | `Select`, `Wall`, `Window`, `Door`, `Object`, `Room` |
+| `SetTool(BuildTool)`, `BuildTool Tool` | `Select`, `Wall`, `Window`, `Door`, `Object`, `Room`, `Road` |
 | `SetActivePlaceable(Placeable)`, `Placeable ActivePlaceable` | Picks the Object tool's item |
-| `Select(Selection)`, `Selection Selection` | `Selection` has `Kind` (`None`, `Wall`, `Opening`, `Node`, `PlacedObject`, `Room`) and `Id` |
+| `Select(Selection)`, `Selection Selection` | `Selection` has `Kind` (`None`, `Wall`, `Opening`, `Node`, `PlacedObject`, `Room`, `Road`) and `Id` |
 | `Vector2? PendingRoom`, `CreateRoom(string name)`, `RenameSelectedRoom(string name)` | The Room tool's click in an enclosed space that can be a room, and naming it; both return false and set `Message` when refused |
 | `IReadOnlyList<RoomLabel> RoomLabels` | Room names to show: `World`, `RoomId`, `Name`, `Open` |
 | `Undo()`, `Redo()`, `DeleteSelection()` | |
@@ -181,9 +195,9 @@ The default bindings. Rebind with your own `InputActionAsset` containing every a
 | | Mouse and trackpad | Keyboard |
 |---|---|---|
 | **Switch Walk/Build** | | Tab `[ToggleBuildMode]` |
-| **Tools** | panel buttons | 1 Select · 2 Wall · 3 Window · 4 Door · 5 Object `[Tool1–5]`; Room has no key |
+| **Tools** | panel buttons | 1 Select · 2 Wall · 3 Window · 4 Door · 5 Object `[Tool1–5]`; Room and Road have no key |
 | **Rooms** | Room tool: click an enclosed space to name it, or a room to rename it | Enter creates or renames · Esc cancels |
-| **Draw walls** | click each corner; right-click stops | Shift: any angle `[Fine]` · Esc stops `[Cancel]` |
+| **Draw walls or roads** | click each corner; right-click stops | Shift: any angle `[Fine]` · Esc stops `[Cancel]` |
 | **Select / move** | click; drag; drop a node on a node or wall to connect | arrows move (Shift: 0.1 m) `[NudgeUp/Down/Left/Right]` |
 | **Wall size** | | +/− height `[Grow/Shrink]` · [ ] thickness `[Narrower/Wider]` |
 | **Opening** | drag along the wall | ←/→ slide · ↑/↓ sill or height · +/− height · [ ] width · T open/close · H hinge side · J swing `[ToggleDoor, FlipHinge, FlipSwing]` |
@@ -216,12 +230,12 @@ While the panel's room name field has focus, Build mode's keys are off.
 
 | Fields | |
 |---|---|
-| `title`, `walkHint`, `walkAround`, `tools[6]`, `toolKey`, `undo`, `redo`, `delete`, `openClose`, `animation` | Buttons and labels |
+| `title`, `walkHint`, `walkAround`, `tools[7]`, `toolKey`, `undo`, `redo`, `delete`, `openClose`, `animation` | Buttons and labels |
 | `roomName`, `createRoom`, `renameRoom`, `roomLabel` {name}, `openRoomLabel` {name}, `room` {name, state}, `closedRoom` {doors}, `openRoom`, `oneDoor`/`manyDoors`, `pendingRoom` | Rooms |
 | `noCatalog`, `otherCategory`, `snapsAgainstWalls` | Catalog |
-| `wall` {length, height, thickness}, `node` {x, y, wall count}, `door` {state, width, height}, `window` {width, height, sill}, `placedObject` {name, rotation, scale, elevation}, `summary` {walls, openings, objects} | Selection text |
-| `uniformScale`, `axisScale`, `doorStates[4]`, `oneWall`/`manyWalls`, `oneOpening`/`manyOpenings`, `oneObject`/`manyObjects` | Parts of the above |
-| `selectHelp`, `wallHelp`, `windowHelp`, `doorHelp`, `roomHelp`, `objectHelp`, `cameraHelp` | Help |
+| `wall` {length, height, thickness}, `node` {x, y, wall count}, `roadNode` {x, y, road count}, `road` {length, width}, `door` {state, width, height}, `window` {width, height, sill}, `placedObject` {name, rotation, scale, elevation}, `summary` {walls, openings, objects} | Selection text |
+| `uniformScale`, `axisScale`, `doorStates[4]`, `oneWall`/`manyWalls`, `oneRoad`/`manyRoads`, `oneOpening`/`manyOpenings`, `oneObject`/`manyObjects` | Parts of the above |
+| `selectHelp`, `wallHelp`, `windowHelp`, `doorHelp`, `roomHelp`, `roadHelp`, `objectHelp`, `cameraHelp` | Help |
 | `length` {metres}, `lengthAndAngle` {metres, degrees} | Measurement labels |
 
 Methods for custom UIs: `Selection(controller)`, `Help(tool)`, `Tool(tool)`, `Measure(measurement)`, `Label(roomLabel)`, `Name(placeable)`.
@@ -242,26 +256,28 @@ Methods for custom UIs: `Selection(controller)`, `Help(tool)`, `Tool(tool)`, `Me
 
 ## JSON formats
 
-**Layout** (`view.Save()`, `LayoutJson.ToJson`), version 4. Versions 1 to 3 still load; `rooms` may be left out. Positions: `x`, and `y` for the scene's Z axis.
+**Layout** (`view.Save()`, `LayoutJson.ToJson`), version 5. Versions 1 to 4 still load; `rooms` and `roads` may be left out. Positions: `x`, and `y` for the scene's Z axis.
 
 ```json
 {
-  "version": 4,
+  "version": 5,
   "nextId": 12,
-  "nodes": [ { "id": "node-1", "x": 0.0, "y": 0.0 }, { "id": "node-2", "x": 6.0, "y": 0.0 } ],
+  "nodes": [ { "id": "node-1", "x": 0.0, "y": 0.0 }, { "id": "node-2", "x": 6.0, "y": 0.0 },
+             { "id": "node-8", "x": 0.0, "y": -5.0 }, { "id": "node-9", "x": 20.0, "y": -5.0 } ],
   "walls": [ {
     "id": "wall-3", "start": "node-1", "end": "node-2", "style": "", "thickness": 0.2, "height": 2.7,
     "openings": [ { "id": "door-4", "kind": "door", "offset": 2.5, "width": 0.9, "height": 2.1, "sill": 0.0,
                     "hingeAtEnd": false, "swingFlipped": false, "data": [] } ],
     "data": [ { "key": "paint", "value": "#7FA37A" } ]
   } ],
+  "roads": [ { "id": "road-7", "start": "node-8", "end": "node-9", "style": "tarmac", "width": 6.0 } ],
   "objects": [ { "id": "object-5", "placeable": "sofa", "x": 3.0, "y": 2.0, "elevation": 0.0, "rotation": 180.0,
                  "scale": { "x": 1.0, "y": 1.0, "z": 1.0 }, "data": [ { "key": "owner", "value": "ada" } ] } ],
   "rooms": [ { "id": "room-6", "name": "Kitchen", "x": 3.0, "y": 2.5, "data": [] } ]
 }
 ```
 
-Loading refuses: other versions, malformed JSON, missing or duplicate ids, references to missing nodes, nodes with no walls, duplicate walls between the same nodes, openings that don't fit, unknown opening kinds, invalid scale or elevation, repeated data keys, and room names that are blank, too long or taken. A room's point is not checked: it may be open.
+Loading refuses: other versions, malformed JSON, missing or duplicate ids, references to missing nodes, nodes with no walls or roads, nodes joining both walls and roads, duplicate walls or roads between the same nodes, roads that are too short or not wide, openings that don't fit, unknown opening kinds, invalid scale or elevation, repeated data keys, and room names that are blank, too long or taken. A room's point is not checked: it may be open.
 
 **Command** (`LayoutCommandJson.ToJson(command)`), version 1: one object with `version`, `type` and that command's fields. Unity's JSON writer also writes the other fields with empty values, so a command is about 450 characters.
 
@@ -272,6 +288,8 @@ Loading refuses: other versions, malformed JSON, missing or duplicate ids, refer
 | `moveWall` | `wall`, `delta` |
 | `setWall` | `wall`, `thickness`, `height`, `style` |
 | `removeWall` / `removeNode` | `wall` / `node` |
+| `addRoad` | `from`, `to`, `width`, `style` |
+| `removeRoad` | `road` |
 | `addOpening` | `wall`, `kind`, `shape` {`offset`, `width`, `height`, `sill`, `hingeAtEnd`, `swingFlipped`} |
 | `setOpening` / `removeOpening` | `opening`, `shape` / `opening` |
 | `placeObject` | `placeable`, `position`, `rotation`, `scale`, `elevation` |

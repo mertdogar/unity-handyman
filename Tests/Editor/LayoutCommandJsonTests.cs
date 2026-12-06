@@ -31,6 +31,10 @@ namespace Handyman.Tests
             h.Execute(new RemoveWall(h.Execute(new AddWall(new Vector2(10, 0), new Vector2(12, 0), 0.2f, 2.7f)).WallId));
             var lone = h.Execute(new AddWall(new Vector2(20, 0), new Vector2(22, 0), 0.2f, 2.7f)).WallId;
             h.Execute(new RemoveNode(h.Layout.GetWall(lone).Start.Id));
+            var road = h.Execute(new AddRoad(new Vector2(0, 10), new Vector2(8, 10), 6, "tarmac")).RoadId;
+            h.Execute(new AddRoad(new Vector2(8, 10), new Vector2(8, 20), 4));
+            h.Execute(new RemoveRoad(h.Execute(new AddRoad(new Vector2(30, 0), new Vector2(40, 0), 6)).RoadId));
+            h.Execute(new MoveNode(h.Layout.GetRoad(road).Start.Id, new Vector2(-2, 10)));
             return (h, log);
         }
 

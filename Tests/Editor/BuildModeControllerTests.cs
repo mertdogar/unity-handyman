@@ -73,5 +73,23 @@ namespace Handyman.Tests
             controller.DeleteSelection();
             Assert.AreEqual(3, H.Layout.Walls.Count);
         }
+
+        [Test]
+        public void ASelectedRoadIsDeleted()
+        {
+            var road = H.Execute(new AddRoad(new Vector2(0, 10), new Vector2(10, 10), 6)).RoadId;
+            controller.Select(new Selection(SelectionKind.Road, road));
+            controller.DeleteSelection();
+            Assert.IsEmpty(H.Layout.Roads);
+            Assert.IsTrue(controller.Selection.IsNone);
+        }
+
+        [Test]
+        public void TheRoadToolCanBeTurnedOff()
+        {
+            controller.roads = false;
+            controller.SetTool(BuildTool.Road);
+            Assert.AreNotEqual(BuildTool.Road, controller.Tool);
+        }
     }
 }

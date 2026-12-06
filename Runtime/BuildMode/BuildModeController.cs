@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 
 namespace Handyman
 {
-    public enum BuildTool { Select, Wall, Window, Door, Object, Room }
-    public enum SelectionKind { None, Wall, Opening, Node, PlacedObject, Room }
+    public enum BuildTool { Select, Wall, Window, Door, Object, Room, Road }
+    public enum SelectionKind { None, Wall, Opening, Node, PlacedObject, Room, Road }
 
     public readonly struct Selection : IEquatable<Selection>
     {
@@ -64,10 +64,14 @@ namespace Handyman
         public float gridRadius = 12;
         [Tooltip("Shown when a new wall joins an existing one and the chain ends.")]
         public string joinedWallMessage = "Joined an existing wall; chain ended.";
+        [Tooltip("Shown when a new road joins an existing one and the chain ends.")]
+        public string joinedRoadMessage = "Joined an existing road; chain ended.";
         [Tooltip("Offer the Room tool. Turn it off for a game without rooms.")]
         public bool rooms = true;
         [Tooltip("Room outlines, and wall ends that leave a gap, while the Room tool is active.")]
         public Color roomColor = new(0.3f, 0.85f, 0.55f), gapColor = new(1f, 0.25f, 0.25f);
+        [Tooltip("Offer the Road tool. Turn it off for a game without roads.")]
+        public bool roads = true;
 
         // Set these before the controller is enabled, e.g. on an inactive GameObject when adding it from code.
         public LayoutView View { get => view; set => view = value; }
@@ -182,7 +186,7 @@ namespace Handyman
 
         public void SetTool(BuildTool t)
         {
-            if (t == BuildTool.Room && !rooms) return;
+            if ((t == BuildTool.Room && !rooms) || (t == BuildTool.Road && !roads)) return;
             Tool = t;
             drawStart = null;
             PendingRoom = null;
@@ -234,6 +238,7 @@ namespace Handyman
             LayoutCommand c = s.Kind switch
             {
                 SelectionKind.Wall => new RemoveWall(s.Id),
+                SelectionKind.Road => new RemoveRoad(s.Id),
                 SelectionKind.Opening => new RemoveOpening(s.Id),
                 SelectionKind.Node => new RemoveNode(s.Id),
                 SelectionKind.PlacedObject => new RemoveObject(s.Id),
@@ -412,7 +417,7 @@ namespace Handyman
             switch (Tool)
             {
                 case BuildTool.Select: SelectTool(screen, ray, ro, rd, ground, down, held, up, fine); break;
-                case BuildTool.Wall: WallTool(ground, down, fine, overUI); break;
+                case BuildTool.Wall or BuildTool.Road: DrawTool(ground, down, fine, overUI); break;
                 case BuildTool.Object: ObjectTool(ro, rd, ground, down, fine, overUI); break;
                 case BuildTool.Room: RoomTool(ground, down, overUI); break;
                 default: OpeningTool(ro, rd, down, overUI); break;
@@ -486,7 +491,7 @@ namespace Handyman
                 case Drag.Node:
                 {
                     var n = Layout.GetNode(Selection.Id);
-                    var target = SnapPoint(ground, null, fine, n);
+                    var target = SnapPoint(ground, null, fine, n, Layout.RoadsAt(n).Any());
                     return new MoveNode(n.Id, target, connect: final);
                 }
                 case Drag.Wall:
@@ -532,6 +537,7 @@ namespace Handyman
                 if (handle) return new Selection(SelectionKind.Node, handle.Id);
                 var el = h.collider.GetComponentInParent<LayoutElement>();
                 if (el && el.Kind == LayoutElementKind.PlacedObject && el.transform.IsChildOf(view.transform)) return new Selection(SelectionKind.PlacedObject, el.Id);
+                if (el && el.Kind == LayoutElementKind.Road && el.transform.IsChildOf(view.transform)) return new Selection(SelectionKind.Road, el.Id);
             }
             if (wallHit == null) return Selection.None;
             var hit = wallHit.Value;
@@ -539,14 +545,17 @@ namespace Handyman
             return opening != null ? new Selection(SelectionKind.Opening, opening.Id) : new Selection(SelectionKind.Wall, hit.wall.Id);
         }
 
-        void WallTool(Vector2 ground, bool down, bool free, bool overUI)
+        // The Wall and Road tools: click to start, then click each corner.
+        void DrawTool(Vector2 ground, bool down, bool free, bool overUI)
         {
             if (input.Pressed("Orbit") && drawStart != null) { drawStart = null; ClearPreview(); return; }
             if (overUI) { ClearPreview(); return; }
-            Vector2 p = SnapPoint(ground, drawStart, free, null);
+            bool road = Tool == BuildTool.Road;
+            Vector2 p = SnapPoint(ground, drawStart, free, null, road);
             drawEnd = p;
             var style = view.DefaultStyle;
             float thickness = style ? style.thickness : 0.2f, height = style ? style.height : 2.7f;
+            float width = view.DefaultRoadStyle ? view.DefaultRoadStyle.width : 6;
 
             if (drawStart == null)
             {
@@ -554,21 +563,23 @@ namespace Handyman
                 if (down) drawStart = p;
                 return;
             }
-            var add = new AddWall(drawStart.Value, p, thickness, height);
-            if (!down) { if (!Preview(add, $"add wall {drawStart} {p}")) ClearPreview(); return; }
-            if (Vector2.Distance(drawStart.Value, p) < Layout.MinWallLength) return;
+            LayoutCommand add = road ? new AddRoad(drawStart.Value, p, width) : new AddWall(drawStart.Value, p, thickness, height);
+            if (!down) { if (!Preview(add, $"add {Tool} {drawStart} {p}")) ClearPreview(); return; }
+            if (Vector2.Distance(drawStart.Value, p) < (road ? Layout.MinRoadLength : Layout.MinWallLength)) return;
             previewKey = null;
             if (!Run(add)) return;
             var end = Layout.FindNode(p, Layout.Epsilon);
-            bool joins = end != null && Layout.WallsAt(end).Count() > 1;
+            bool joins = end != null && (road ? Layout.RoadsAt(end).Count() : Layout.WallsAt(end).Count()) > 1;
             drawStart = joins ? null : p;
-            if (joins) Say(joinedWallMessage);
+            if (joins) Say(road ? joinedRoadMessage : joinedWallMessage);
         }
 
-        // Snap order: an existing node, then the grid (axis-locked to `start`), then onto a wall's centreline.
-        Vector2 SnapPoint(Vector2 raw, Vector2? start, bool free, Node exclude)
+        // Snap order: an existing node of the same kind (wall or road), then the grid (axis-locked to `start`), then,
+        // for walls, onto a wall's centreline.
+        Vector2 SnapPoint(Vector2 raw, Vector2? start, bool free, Node exclude, bool road = false)
         {
-            var node = Layout.FindNode(raw, nodeSnapRadius, exclude);
+            var node = Layout.Nodes.Where(n => n != exclude && Layout.RoadsAt(n).Any() == road && Vector2.Distance(n.Position, raw) <= nodeSnapRadius)
+                .OrderBy(n => Vector2.Distance(n.Position, raw)).FirstOrDefault();
             if (node != null) return node.Position;
             Vector2 p = free ? raw : Snap(raw);
             if (start != null && !free)
@@ -576,6 +587,7 @@ namespace Handyman
                 Vector2 d = p - start.Value;
                 p = Mathf.Abs(d.x) >= Mathf.Abs(d.y) ? new Vector2(p.x, start.Value.y) : new Vector2(start.Value.x, p.y);
             }
+            if (road) return p;
             var wall = Layout.FindWallInterior(p, 0.15f, out float along, exclude);
             return wall != null ? wall.PointAt(along) : p;
         }
@@ -650,12 +662,12 @@ namespace Handyman
         {
             LabelRooms();
             measurements.Clear();
-            if (Tool == BuildTool.Wall && drawStart != null)
+            if (Tool is BuildTool.Wall or BuildTool.Road && drawStart != null)
             {
                 Vector2 d = drawEnd - drawStart.Value;
                 if (d.magnitude < Layout.MinWallLength) return;
                 float angle = Mathf.Repeat(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, 360);
-                float top = view.DefaultStyle ? view.DefaultStyle.height : 2.7f;
+                float top = Tool == BuildTool.Road ? 0 : view.DefaultStyle ? view.DefaultStyle.height : 2.7f;
                 AddMeasurement((drawStart.Value + drawEnd) / 2, top + 0.2f, d.magnitude, input.Held("Fine") ? angle : float.NaN);
                 return;
             }
@@ -665,6 +677,12 @@ namespace Handyman
             else if (Selection.Kind == SelectionKind.Wall && Layout.Walls.FirstOrDefault(w => w.Id == Selection.Id) is { } wall)
                 walls = Layout.WallsAt(wall.Start).Concat(Layout.WallsAt(wall.End)).Distinct();
             foreach (var w in walls) AddMeasurement((w.Start.Position + w.End.Position) / 2, w.Height + 0.2f, w.Length);
+            IEnumerable<Road> roadsShown = Enumerable.Empty<Road>();
+            if (Selection.Kind == SelectionKind.Node && Layout.Nodes.FirstOrDefault(n => n.Id == Selection.Id) is { } roadNode)
+                roadsShown = Layout.RoadsAt(roadNode);
+            else if (Selection.Kind == SelectionKind.Road && Layout.Roads.FirstOrDefault(r => r.Id == Selection.Id) is { } road)
+                roadsShown = new[] { road };
+            foreach (var r in roadsShown) AddMeasurement((r.Start.Position + r.End.Position) / 2, 0.2f, r.Length);
         }
 
         void LabelRooms()
@@ -796,7 +814,7 @@ namespace Handyman
                     var t = GameObject.CreatePrimitive(PrimitiveType.Sphere).transform;
                     t.name = n.Id;
                     t.SetParent(handles, false);
-                    t.localPosition = new Vector3(n.Position.x, top, n.Position.y);
+                    t.localPosition = new Vector3(n.Position.x, Layout.RoadsAt(n).Any() ? 0.25f : top, n.Position.y);
                     bool sel = Selection.Kind == SelectionKind.Node && Selection.Id == n.Id;
                     bool gap = gaps.Contains(n.Id);
                     t.localScale = Vector3.one * (sel || gap ? 0.45f : 0.32f);
@@ -804,10 +822,10 @@ namespace Handyman
                     Tint(t.GetComponent<Renderer>(), sel ? highlight : gap ? gapColor : handleColor);
                 }
             }
-            if (Active && Selection.Kind is SelectionKind.Wall or SelectionKind.Opening or SelectionKind.PlacedObject)
+            if (Active && Selection.Kind is SelectionKind.Wall or SelectionKind.Opening or SelectionKind.PlacedObject or SelectionKind.Road)
                 foreach (var el in view.GetComponentsInChildren<LayoutElement>())
                     if (el.Id == Selection.Id)
-                        foreach (var r in Selection.Kind == SelectionKind.Wall ? el.GetComponents<Renderer>() : el.GetComponentsInChildren<Renderer>())
+                        foreach (var r in (Selection.Kind is SelectionKind.Wall or SelectionKind.Road) ? el.GetComponents<Renderer>() : el.GetComponentsInChildren<Renderer>())
                             Tint(r, highlight);
         }
 
@@ -819,6 +837,7 @@ namespace Handyman
                 SelectionKind.None => true,
                 SelectionKind.Node => Layout.Nodes.Any(n => n.Id == s.Id),
                 SelectionKind.Wall => Layout.Walls.Any(w => w.Id == s.Id),
+                SelectionKind.Road => Layout.Roads.Any(r => r.Id == s.Id),
                 SelectionKind.Opening => Layout.Walls.Any(w => w.Openings.Any(o => o.Id == s.Id)),
                 SelectionKind.PlacedObject => Layout.Objects.Any(o => o.Id == s.Id),
                 SelectionKind.Room => Layout.Rooms.Any(r => r.Id == s.Id),
