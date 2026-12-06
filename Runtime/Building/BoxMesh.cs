@@ -1,9 +1,10 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Handyman
 {
-    // Collects axis-aligned boxes and flat strips into one mesh. UVs are in metres, so tiling materials line up across pieces.
+    // Collects axis-aligned boxes, flat strips and fans into one mesh. UVs are in metres, so tiling materials line up across pieces.
     internal sealed class BoxMesh
     {
         readonly List<Vector3> vertices = new(), normals = new();
@@ -55,6 +56,25 @@ namespace Handyman
                 int i = start + 2 * k;
                 if (Vector3.Cross(b[k] - a[k], a[k + 1] - a[k]).y > 0) tris.AddRange(new[] { i, i + 1, i + 2, i + 1, i + 3, i + 2 });
                 else tris.AddRange(new[] { i, i + 2, i + 1, i + 1, i + 2, i + 3 });
+            }
+        }
+
+        // A flat fan facing up from a centre to each pair of neighbouring points of a closed ring around it.
+        public void Fan(Vector3 centre, IReadOnlyList<Vector3> ring, int submesh = 0)
+        {
+            var tris = Triangles(submesh);
+            int c = vertices.Count;
+            foreach (var q in new[] { centre }.Concat(ring))
+            {
+                vertices.Add(q);
+                normals.Add(Vector3.up);
+                uvs.Add(new Vector2(q.x, q.z));
+            }
+            for (int k = 0; k < ring.Count; k++)
+            {
+                int i = c + 1 + k, j = c + 1 + (k + 1) % ring.Count;
+                if (Vector3.Cross(ring[k] - centre, ring[(k + 1) % ring.Count] - centre).y > 0) tris.AddRange(new[] { c, i, j });
+                else tris.AddRange(new[] { c, j, i });
             }
         }
 

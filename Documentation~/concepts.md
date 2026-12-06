@@ -47,7 +47,7 @@ flowchart LR
 ```
 
 - A **node** is a point on the floor. A **wall** is a straight segment between two nodes, with its own thickness, height and optional style. Walls that share a node are connected.
-- A **road** is a flat strip between two nodes, with its own width and optional road style. A node joins walls or roads, never both ([ADR 0002](adr/0002-roads-have-their-own-nodes.md)), so a road can't end on a wall's node and a wall can't end on a road's node. Roads don't split walls or each other, and they never change what the walls enclose.
+- A **road** is a flat strip between two nodes, with its own width and optional road style. A node joins walls or roads, never both ([ADR 0002](adr/0002-roads-have-their-own-nodes.md)), so a road can't end on a wall's node and a wall can't end on a road's node. Roads don't split walls, and they never change what the walls enclose.
 - Each end of a road has a **handle**: the direction and reach with which the road leaves its node. The road is a cubic Bézier curve through its two nodes and handles; a road with no handles is straight. Handles belong to road ends, not nodes, so at a T junction a road can run straight through while a branch meets it at an angle. Where exactly two roads meet, setting one handle mirrors the other so the road runs smoothly through, unless the node's handles are **broken** (`Node.HandlesBroken`). A road can't bend tighter than half its width, or its mesh would fold over itself.
 - An **opening** (a window or a door) is a hole owned by one wall. It's described by its offset along the wall, width, height and, for windows, sill height. Removing the wall removes its openings.
 - A **placed object** is one instance of a catalog **placeable**, with a floor position, elevation, yaw rotation and per-axis scale.
@@ -62,6 +62,13 @@ Where walls meet, Handyman decides the geometry so corners close cleanly:
 - **An end that lands on an existing node joins it.** Two walls meeting at an angle make an L corner.
 - **An end that lands in the middle of a wall splits that wall** at a new node, making a T junction. Each of the split wall's openings stays with the half it's on, and its game data is copied to both halves.
 - **At a corner, each wall end extends** by half the thickness of the wall it meets, so the outside corner is filled without overlapping meshes.
+
+Roads join the same way, with their own nodes:
+
+- **A road end that lands on a road's node joins it.**
+- **A road end that lands on a road's curve splits that road** at a new node. Both halves keep the road's exact curve (their handles come from splitting the Bézier there), its width and its style.
+- **Roads can't cross without a node.** A road whose centre line crosses another's away from a shared node is refused, whichever command would cause it, and so is a file that has one. To build an X, draw to the other road, which splits it, and carry on from that node.
+- **Where roads meet at an angle, a junction surface fills the gap.** At a T, an X or any node of three or more roads, and at a two-road corner that doesn't run straight through, each road stops short of the node and one flat surface, with its own collider, fills the space between their cut ends. Its sides run along each road's edges to the corner where neighbouring roads' edges meet, so the roads and the junction tile the surface with no gap or overlap. The centre line and edge strips stop at the junction. Two roads whose handles are in line run straight into each other and need none.
 
 Walls can run at any angle. Build mode keeps new walls on the grid and straight along it unless you hold Shift.
 
@@ -113,7 +120,7 @@ Commands create ids from a counter in the layout (`wall-3`, `door-4`, `object-12
 - **Walls** become one mesh each, with a box collider per solid piece (the parts around the openings). A wall is rebuilt only when its ends, size, style, openings or a junction at either end changes.
 - **Windows** are glass and a sill (or your window model), with a collider that always blocks.
 - **Doors** are a leaf on a hinge (or your models). Each door has a trigger collider for picking and a blocking collider that turns off only once the door is fully open.
-- **Roads** become one flat mesh each that follows the curve (surface, dashed centre line and an edge strip each side, all within the road's width), with a mesh collider on the surface. A road is rebuilt only when its ends, handles, width or style change. Where roads meet at an angle they simply overlap or leave a wedge for now; junction surfaces are still to come.
+- **Roads** become one flat mesh each that follows the curve (surface, dashed centre line and an edge strip each side, all within the road's width), with a mesh collider on the surface. A road is rebuilt only when its ends, handles, width, style or the junction at either end change. Where roads meet at an angle, a **junction** GameObject (its `LayoutElement` is a `Junction` with its node's id) carries the flat surface and collider that joins them (see [Junctions](#junctions)).
 - **Placed objects** are your prefabs. Moving, turning, scaling or raising one only updates its transform, so components and state on it survive. An edit moves only the objects whose placement it changed, so something your game or physics moved stays where it is until its own placement changes or `ResetObjects()` puts every object back where the layout has it, with its rigidbodies stopped.
 
 Every built GameObject has a `LayoutElement` with its kind and id, so a raycast can tell what it hit. `Spawned` and `Despawning` report elements as they're built and destroyed, and `Rebuilt` fires once the scene matches.
@@ -130,7 +137,7 @@ In Build mode the controller reads input through Input System actions and turns 
 |---|---|---|
 | Select | picks a wall, opening, node, road or object; drag moves it; a selected road node shows its roads' handles to drag | `MoveWall`, `MoveNode`, `SetOpening`, `SetObjectTransform`, `SetRoadHandle` |
 | Wall | adds a corner | `AddWall` |
-| Road | adds a point the road curves smoothly through (Shift: a straight road); ending on a road ends the chain | `AddRoad` |
+| Road | adds a point the road curves smoothly through (Shift: a straight road); ending on a road's node or curve joins it (splitting the road) and ends the chain | `AddRoad` |
 | Window / Door | cuts an opening where you point | `AddOpening` |
 | Object | places the chosen placeable | `PlaceObject` |
 

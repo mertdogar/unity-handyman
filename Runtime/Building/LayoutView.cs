@@ -10,7 +10,7 @@ namespace Handyman
     public enum DoorState { Closed, Opening, Open, Closing }
 
     // Shows a layout in the scene and keeps it in sync. Each edit rebuilds only the walls whose shape changed
-    // (an edited wall, or one whose junction moved) and the roads that changed, and moves only the placed objects it moved, in place, so their GameObjects and
+    // (an edited wall, or one whose junction moved) and the roads and junctions that changed, and moves only the placed objects it moved, in place, so their GameObjects and
     // any state on them survive. Layout coordinates are this transform's local XZ plane.
     [DisallowMultipleComponent]
     public sealed class LayoutView : MonoBehaviour
@@ -29,6 +29,7 @@ namespace Handyman
         Transform built;
         readonly Dictionary<string, BuiltWall> walls = new();
         readonly Dictionary<string, BuiltRoad> roads = new();
+        readonly Dictionary<string, BuiltRoad> junctions = new();
         readonly Dictionary<string, GameObject> openings = new();
         readonly Dictionary<string, BuiltObject> objects = new();
         readonly Dictionary<string, Door> doors = new();
@@ -68,9 +69,9 @@ namespace Handyman
         // After every sync, once the scene matches the layout.
         public event Action Rebuilt;
         public event Action<string, DoorState> DoorStateChanged;
-        // A wall, opening, road or placed object was just built. Attach your own components here.
+        // A wall, opening, road, junction or placed object was just built. Attach your own components here.
         public event Action<LayoutElement> Spawned;
-        // A wall, opening, road or placed object is about to be destroyed.
+        // A wall, opening, road, junction or placed object is about to be destroyed.
         public event Action<LayoutElement> Despawning;
 
         public WallStyle DefaultStyle { get => defaultStyle; set { defaultStyle = value; Rebuild(); } }
@@ -121,12 +122,13 @@ namespace Handyman
             return roadStyles.FirstOrDefault(s => s && s.id == r.StyleId) ?? throw new LayoutException($"Road \"{r.Id}\" uses unknown road style \"{r.StyleId}\"");
         }
 
-        // The GameObject currently showing a wall, opening, road or placed object, or null.
+        // The GameObject currently showing a wall, opening, road, junction (by its node's id) or placed object, or null.
         public GameObject GetInstance(string id)
         {
             _ = History;
             if (walls.TryGetValue(id, out var w)) return w.go;
             if (roads.TryGetValue(id, out var r)) return r.go;
+            if (junctions.TryGetValue(id, out var j)) return j.go;
             if (openings.TryGetValue(id, out var o)) return o;
             return objects.TryGetValue(id, out var p) ? p.go : null;
         }
@@ -213,7 +215,7 @@ namespace Handyman
         {
             if (history != null) history.Changed -= Sync;
             foreach (var w in walls.Values) foreach (var m in w.meshes) Kill(m);
-            foreach (var r in roads.Values) foreach (var m in r.meshes) Kill(m);
+            foreach (var r in roads.Values.Concat(junctions.Values)) foreach (var m in r.meshes) Kill(m);
         }
 
         // Rebuilds everything from scratch, e.g. after changing a style's materials.
@@ -227,7 +229,8 @@ namespace Handyman
         void RemoveAll()
         {
             foreach (var id in walls.Keys.ToList()) RemoveWall(id);
-            foreach (var id in roads.Keys.ToList()) RemoveRoad(id);
+            foreach (var id in roads.Keys.ToList()) RemoveRoad(roads, id);
+            foreach (var id in junctions.Keys.ToList()) RemoveRoad(junctions, id);
             foreach (var id in objects.Keys.ToList()) RemoveObject(id);
         }
 
@@ -264,16 +267,34 @@ namespace Handyman
             foreach (var r in layout.Roads)
             {
                 var style = roadStyleOf[r.Id];
-                var signature = Signature(r, style);
+                float trim0 = LayoutGeometry.Trim(layout, r, r.Start), trim1 = LayoutGeometry.Trim(layout, r, r.End);
+                var signature = Signature(r, style) + "|" + Signature(trim0, trim1);
                 if (roads.TryGetValue(r.Id, out var b))
                 {
                     if (b.signature == signature) continue;
-                    RemoveRoad(r.Id);
+                    RemoveRoad(roads, r.Id);
                 }
-                roads[r.Id] = BuildRoad(r, style, signature);
+                roads[r.Id] = BuildRoad(r, style, signature, trim0, trim1);
             }
             var liveRoads = new HashSet<string>(layout.Roads.Select(r => r.Id));
-            foreach (var id in roads.Keys.Where(id => !liveRoads.Contains(id)).ToList()) RemoveRoad(id);
+            foreach (var id in roads.Keys.Where(id => !liveRoads.Contains(id)).ToList()) RemoveRoad(roads, id);
+
+            var liveJunctions = new HashSet<string>();
+            foreach (var n in layout.Nodes)
+            {
+                var outline = LayoutGeometry.Junction(layout, n);
+                if (outline.Count < 3) continue;
+                liveJunctions.Add(n.Id);
+                var style = roadStyleOf[layout.RoadsAt(n).OrderByDescending(r => r.Width).First().Id];
+                var signature = Signature(new[] { n.Position }.Concat(outline).SelectMany(p => new[] { p.x, p.y }).ToArray()) + "|" + Hash(style);
+                if (junctions.TryGetValue(n.Id, out var b))
+                {
+                    if (b.signature == signature) continue;
+                    RemoveRoad(junctions, n.Id);
+                }
+                junctions[n.Id] = BuildJunction(n, outline, style, signature);
+            }
+            foreach (var id in junctions.Keys.Where(id => !liveJunctions.Contains(id)).ToList()) RemoveRoad(junctions, id);
 
             foreach (var o in layout.Objects)
             {
@@ -404,72 +425,80 @@ namespace Handyman
         const float RoadTop = 0.02f, Paint = 0.005f, Kerb = 0.3f, Line = 0.15f, Dash = 1.5f;
 
         static string Signature(Road r, RoadStyle style) =>
-            string.Join(",", new[] { r.Start.Position.x, r.Start.Position.y, r.End.Position.x, r.End.Position.y, r.Width, r.StartHandle.x, r.StartHandle.y, r.EndHandle.x, r.EndHandle.y }
-                .Select(f => f.ToString("R", CultureInfo.InvariantCulture)))
-            + "|" + (style ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(style) : 0);
+            Signature(r.Start.Position.x, r.Start.Position.y, r.End.Position.x, r.End.Position.y, r.Width, r.StartHandle.x, r.StartHandle.y, r.EndHandle.x, r.EndHandle.y)
+            + "|" + Hash(style);
+
+        static string Signature(params float[] values) => string.Join(",", values.Select(f => f.ToString("R", CultureInfo.InvariantCulture)));
+
+        static int Hash(RoadStyle style) => style ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(style) : 0;
 
         // A flat surface along the road's curve with a dashed centre line and a strip along each edge, all within its
-        // width, and a mesh collider on the surface.
-        BuiltRoad BuildRoad(Road r, RoadStyle style, string signature)
+        // width, and a mesh collider on the surface. It stops `trim0` and `trim1` metres short of its ends for junctions.
+        BuiltRoad BuildRoad(Road r, RoadStyle style, string signature, float trim0, float trim1)
         {
             var b = new BuiltRoad { signature = signature };
             var t = Child(built, r.Id, LayoutElementKind.Road);
             b.go = t.gameObject;
 
-            // The centre line as points with their left normals and distances along it.
-            var line = new List<(Vector2 p, Vector2 left, float s)>();
-            int steps = Mathf.Clamp(Mathf.CeilToInt(r.Length * 2), 1, 512);
-            for (int i = 0; i <= steps; i++)
-            {
-                float u = (float)i / steps;
-                var p = r.PointAt(u);
-                line.Add((p, Vector2.Perpendicular(r.TangentAt(u).normalized), i == 0 ? 0 : line[i - 1].s + Vector2.Distance(line[i - 1].p, p)));
-            }
-            float length = line[^1].s, kerb = Mathf.Min(Kerb, r.Width / 4), paintY = RoadTop + Paint;
+            var line = LayoutGeometry.Centreline(r);
+            float start = trim0, end = Mathf.Max(start, line[^1].s - trim1), kerb = Mathf.Min(Kerb, r.Width / 4), paintY = RoadTop + Paint;
 
             // From `from` to `to` metres along the road, between `x0` and `x1` metres left of its centre line.
             void Strip(BoxMesh m, float from, float to, float x0, float x1, float y, int submesh)
             {
                 var a = new List<Vector3>();
                 var c = new List<Vector3>();
-                void At(Vector2 p, Vector2 n) { a.Add(new Vector3(p.x + n.x * x0, y, p.y + n.y * x0)); c.Add(new Vector3(p.x + n.x * x1, y, p.y + n.y * x1)); }
-                for (int i = 0; i + 1 < line.Count; i++)
-                {
-                    var (p, n, s) = line[i];
-                    var (q, nq, sq) = line[i + 1];
-                    if (sq < from) continue;
-                    if (a.Count == 0) { float k = Mathf.InverseLerp(s, sq, from); At(Vector2.Lerp(p, q, k), Vector2.Lerp(n, nq, k).normalized); }
-                    float e = Mathf.InverseLerp(s, sq, to);
-                    if (sq >= to) { At(Vector2.Lerp(p, q, e), Vector2.Lerp(n, nq, e).normalized); break; }
-                    At(q, nq);
-                }
+                void At((Vector2 p, Vector2 n) q) { a.Add(new Vector3(q.p.x + q.n.x * x0, y, q.p.y + q.n.y * x0)); c.Add(new Vector3(q.p.x + q.n.x * x1, y, q.p.y + q.n.y * x1)); }
+                At(LayoutGeometry.At(line, from));
+                foreach (var (p, n, s) in line) if (s > from && s < to) At((p, n));
+                At(LayoutGeometry.At(line, to));
                 m.Strip(a, c, submesh);
             }
 
             var mesh = new BoxMesh();
-            Strip(mesh, 0, length, -r.Width / 2, r.Width / 2, RoadTop, 0);
+            Strip(mesh, start, end, -r.Width / 2, r.Width / 2, RoadTop, 0);
             float half = Mathf.Min(Line, r.Width / 10) / 2;
-            for (float d = Dash / 2; d < length; d += Dash * 2) Strip(mesh, d, Mathf.Min(d + Dash, length), -half, half, paintY, 1);
-            Strip(mesh, 0, length, -r.Width / 2, -r.Width / 2 + kerb, paintY, 2);
-            Strip(mesh, 0, length, r.Width / 2 - kerb, r.Width / 2, paintY, 2);
+            for (float d = start + Dash / 2; d < end; d += Dash * 2) Strip(mesh, d, Mathf.Min(d + Dash, end), -half, half, paintY, 1);
+            Strip(mesh, start, end, -r.Width / 2, -r.Width / 2 + kerb, paintY, 2);
+            Strip(mesh, start, end, r.Width / 2 - kerb, r.Width / 2, paintY, 2);
             Render(t.gameObject, mesh, r.Id, b.meshes, Mat(style ? style.surface : null), Mat(style ? style.markings : null), Mat(style ? style.kerbs : null));
 
             var surface = new BoxMesh();
-            Strip(surface, 0, length, -r.Width / 2, r.Width / 2, RoadTop, 0);
-            var collision = surface.ToMesh(r.Id + " Collider");
-            b.meshes.Add(collision);
-            var collider = t.gameObject.AddComponent<MeshCollider>();
-            collider.sharedMesh = collision;
-            collider.sharedMaterial = style ? style.physicsMaterial : null;
+            Strip(surface, start, end, -r.Width / 2, r.Width / 2, RoadTop, 0);
+            AddSurfaceCollider(t.gameObject, surface, r.Id, b.meshes, style);
 
             Spawned?.Invoke(t.GetComponent<LayoutElement>());
             return b;
         }
 
-        void RemoveRoad(string id)
+        // A flat surface filling the outline around a node where roads meet, with the widest road's surface material
+        // and a mesh collider. No markings cross it.
+        BuiltRoad BuildJunction(Node n, List<Vector2> outline, RoadStyle style, string signature)
         {
-            var b = roads[id];
-            roads.Remove(id);
+            var b = new BuiltRoad { signature = signature };
+            var t = Child(built, n.Id, LayoutElementKind.Junction);
+            b.go = t.gameObject;
+            var mesh = new BoxMesh();
+            mesh.Fan(new Vector3(n.Position.x, RoadTop, n.Position.y), outline.Select(p => new Vector3(p.x, RoadTop, p.y)).ToList());
+            Render(t.gameObject, mesh, n.Id, b.meshes, Mat(style ? style.surface : null));
+            AddSurfaceCollider(t.gameObject, mesh, n.Id, b.meshes, style);
+            Spawned?.Invoke(t.GetComponent<LayoutElement>());
+            return b;
+        }
+
+        static void AddSurfaceCollider(GameObject go, BoxMesh surface, string id, List<Mesh> meshes, RoadStyle style)
+        {
+            var collision = surface.ToMesh(id + " Collider");
+            meshes.Add(collision);
+            var collider = go.AddComponent<MeshCollider>();
+            collider.sharedMesh = collision;
+            collider.sharedMaterial = style ? style.physicsMaterial : null;
+        }
+
+        void RemoveRoad(Dictionary<string, BuiltRoad> from, string id)
+        {
+            var b = from[id];
+            from.Remove(id);
             if (b.go) Despawning?.Invoke(b.go.GetComponent<LayoutElement>());
             Discard(b.go);
             foreach (var m in b.meshes) Kill(m);

@@ -244,6 +244,50 @@ namespace Handyman.Tests
             Assert.AreEqual(90f, Yaw(car), 1);
         }
 
+        // Drives along the road on the Z axis through the junction at the origin, with nothing under the roads.
+        IEnumerator DriveThroughAJunction(params (Vector2 from, Vector2 to)[] roads)
+        {
+            var root = new GameObject("Layout");
+            made.Add(root);
+            var view = root.AddComponent<LayoutView>();
+            foreach (var (from, to) in roads) view.History.Execute(new AddRoad(from, to, 6));
+            Assert.IsNotNull(view.GetInstance(view.Layout.FindNode(Vector2.zero, Layout.Epsilon).Id), "a junction is built");
+            var car = Car(new Vector3(0, 1, -25));
+            yield return Run(1, (car, default));
+
+            car.Input = new DriverInput(throttle: 0.5f);
+            bool crossed = false;
+            float low = float.MaxValue, high = float.MinValue, end = Time.fixedTime + 15;
+            while (car.transform.position.z < 15 && Time.fixedTime < end)
+            {
+                yield return new WaitForFixedUpdate();
+                foreach (var w in car.Wheels)
+                {
+                    Assert.IsTrue(w.Grounded, $"{w.name} at {w.transform.position}");
+                    var on = w.Surface.GetComponentInParent<LayoutElement>();
+                    Assert.IsTrue(on && on.Kind is LayoutElementKind.Road or LayoutElementKind.Junction, $"{w.name} on {w.Surface.name}");
+                    crossed |= on.Kind == LayoutElementKind.Junction;
+                }
+                if (Mathf.Abs(car.transform.position.z) < 8)
+                {
+                    low = Mathf.Min(low, car.transform.position.y);
+                    high = Mathf.Max(high, car.transform.position.y);
+                }
+            }
+            Assert.Greater(car.transform.position.z, 15);
+            Assert.IsTrue(crossed, "the wheels drove over the junction");
+            Assert.Less(high - low, 0.02f, "no drop at the seams");
+            Assert.Less(Mathf.Abs(car.transform.position.x), 0.5f);
+        }
+
+        [UnityTest]
+        public IEnumerator DrivesStraightThroughATJunction() =>
+            DriveThroughAJunction((new Vector2(0, -40), new Vector2(0, 40)), (Vector2.zero, new Vector2(20, 0)));
+
+        [UnityTest]
+        public IEnumerator DrivesStraightThroughAnXJunction() =>
+            DriveThroughAJunction((new Vector2(-30, 0), new Vector2(30, 0)), (new Vector2(0, -40), Vector2.zero), (Vector2.zero, new Vector2(0, 40)));
+
         [UnityTest]
         public IEnumerator WheelsGripWithTheirRoadStyleOnTheRoadAndTheGroundOffIt()
         {

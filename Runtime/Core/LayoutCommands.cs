@@ -42,7 +42,7 @@ namespace Handyman
         }
     }
 
-    // With connect, landing exactly on another node merges into it, and landing on a wall's centerline makes a T junction.
+    // With connect, landing exactly on another node merges into it, and landing on a wall's centerline or a road's curve makes a T junction.
     public sealed class MoveNode : LayoutCommand
     {
         public readonly string NodeId;
@@ -64,6 +64,7 @@ namespace Handyman
                 {
                     var wall = layout.FindWallInterior(To, 0, out float along, n);
                     if (wall != null && wall.Across(To) <= Layout.Epsilon) other = layout.SplitWall(wall, along);
+                    else other = layout.SplitRoadAt(To, n);
                 }
                 if (other != null) { layout.MergeNode(n, other); n = other; ResultNodeId = other.Id; }
             }
@@ -133,7 +134,7 @@ namespace Handyman
         }
     }
 
-    // Ends that land exactly on a road's node reuse it; an end on a wall's node is refused. Ends never split a road or wall.
+    // Ends that land exactly on a road's node reuse it; an end on a road's curve splits that road; an end on a wall's node is refused. Ends never split a wall.
     // A straight road has no handles. A smooth one sets the handles at each end that meets exactly one other road in line
     // with it, so the roads curve through that node.
     public sealed class AddRoad : LayoutCommand
@@ -153,8 +154,8 @@ namespace Handyman
         {
             if (Vector2.Distance(From, To) < Layout.MinRoadLength) throw new LayoutException($"A road must be at least {Layout.MinRoadLength} m long");
             if (Width <= 0) throw new LayoutException("A road needs a positive width");
-            var a = layout.FindNode(From, Layout.Epsilon) ?? layout.AddNode(From);
-            var b = layout.FindNode(To, Layout.Epsilon) ?? layout.AddNode(To);
+            var a = layout.ResolvePoint(From, road: true);
+            var b = layout.ResolvePoint(To, road: true);
             var road = layout.AddRoad(a, b, Width, StyleId);
             RoadId = road.Id;
             if (Smooth)

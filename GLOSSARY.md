@@ -21,8 +21,8 @@ A point on the floor where one or more walls end, or one or more roads end, neve
 _Avoid_: Anchor, endpoint, vertex, corner
 
 **Junction**:
-A node shared by walls that are not collinear: an L corner when two meet, a T junction when one meets the middle of a run.
-_Avoid_: Joint
+A node shared by walls that are not collinear: an L corner when two meet, a T junction when one meets the middle of a run. For roads, a node where three or more roads meet, or two meet without running smoothly through; the junction is also the drivable surface built there.
+_Avoid_: Joint, intersection, crossing
 
 **Opening**:
 A hole cut through a wall, owned by that wall and removed with it. Either a window or a door.

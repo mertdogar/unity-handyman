@@ -22,12 +22,12 @@ Run them with `history.Execute(command)`; `Execute` returns the command, so read
 | Command | Does | Result |
 |---|---|---|
 | `AddWall(Vector2 from, Vector2 to, float thickness, float height, string styleId = null)` | Adds a wall. An end on an existing node joins it; an end on a wall splits it into a T junction. | `WallId` |
-| `MoveNode(string nodeId, Vector2 to, bool connect = true)` | Moves a node and the wall or road ends on it. With `connect`, landing on another node merges into it and landing on a wall makes a T junction; a wall's node and a road's node never merge. | `ResultNodeId` (the merged node, if any) |
+| `MoveNode(string nodeId, Vector2 to, bool connect = true)` | Moves a node and the wall or road ends on it. With `connect`, landing on another node merges into it and landing on a wall's centreline or a road's curve splits it into a T junction; a wall's node and a road's node never merge. | `ResultNodeId` (the merged node, if any) |
 | `MoveWall(string wallId, Vector2 delta)` | Moves both of a wall's nodes, and the ends of walls connected to them. | |
 | `SetWall(string wallId, float thickness, float height, string styleId = null)` | Sets size and style. A `null` style means the view's default. | |
 | `RemoveWall(string wallId)` | Removes a wall, its openings, and nodes left with no walls. | |
 | `RemoveNode(string nodeId)` | Removes every wall or road on a node. | |
-| `AddRoad(Vector2 from, Vector2 to, float width, string styleId = null, bool smooth = false)` | Adds a flat road. An end on a road's node joins it; an end on a wall's node is refused. Ends never split a wall or road. Without `smooth` it's straight, with no handles. With `smooth`, at each end that meets exactly one other road, both roads' handles there are set in line (pointing from the other road's far end towards this one's, reaching a third of the shorter road), so they curve through the node. | `RoadId` |
+| `AddRoad(Vector2 from, Vector2 to, float width, string styleId = null, bool smooth = false)` | Adds a flat road. An end on a road's node joins it; an end on a road's curve splits that road at a new node, both halves keeping its exact curve, width and style; an end on a wall's node is refused. Ends never split a wall. Without `smooth` it's straight, with no handles. With `smooth`, at each end that meets exactly one other road, both roads' handles there are set in line (pointing from the other road's far end towards this one's, reaching a third of the shorter road), so they curve through the node. | `RoadId` |
 | `SetRoadHandle(string roadId, string nodeId, Vector2 handle, bool broken = false)` | Sets a road's handle at one of its nodes, as an offset from the node into the road. Sets the node's `HandlesBroken` to `broken`. Where exactly two roads meet and the handles aren't broken, the other road's handle there becomes the mirror (`-handle`). | |
 | `RemoveRoad(string roadId)` | Removes a road, and nodes left with no roads. | |
 | `AddOpening(string wallId, OpeningKind kind, OpeningShape shape)` | Cuts a `Window` or `Door` into a wall. It must fit within the wall's length and height and not overlap another opening. | `OpeningId` |
@@ -44,7 +44,7 @@ Run them with `history.Execute(command)`; `Execute` returns the command, so read
 
 `OpeningShape` fields: `Offset` (from the wall's start to the opening's near edge), `Width`, `Height`, `Sill` (windows: bottom edge above the floor; doors are always at 0), `HingeAtEnd` (doors: hinge on the far side), `SwingFlipped` (doors: open to the other side).
 
-Built-in limits: a wall is at least `Layout.MinWallLength` (0.05 m) long, with positive thickness and height; a road is at least `Layout.MinRoadLength` (0.05 m) long along its curve, with positive width, and never bends tighter than half its width (a tighter bend would fold its mesh); a node joins walls or roads, never both; scale is positive on every axis; a room's name is not blank, at most `Room.MaxNameLength` (32) characters, and unique ignoring case. Wall edits are never refused because of a room: a room whose walls stop enclosing its point is kept, and is open.
+Built-in limits: a wall is at least `Layout.MinWallLength` (0.05 m) long, with positive thickness and height; a road is at least `Layout.MinRoadLength` (0.05 m) long along its curve, with positive width, never bends tighter than half its width (a tighter bend would fold its mesh), and never crosses another road's centre line except where they share a node (ending on another road's curve doesn't count as crossing); a node joins walls or roads, never both; scale is positive on every axis; a room's name is not blank, at most `Room.MaxNameLength` (32) characters, and unique ignoring case. Wall edits are never refused because of a room: a room whose walls stop enclosing its point is kept, and is open.
 
 ## LayoutHistory
 
@@ -73,14 +73,14 @@ Read-only to your code; change it with commands.
 
 | Type | Members |
 |---|---|
-| `Layout` | `Nodes`, `Walls`, `Roads`, `Objects`, `Rooms`; `GetNode(id)`, `GetWall(id)`, `GetRoad(id)`, `GetObject(id)`, `GetRoom(id)`, `GetOpening(id, out Wall wall)` (throw `LayoutException` if missing); `CheckRoomName(name, roomId = null)`, `CheckRoomPosition(point, roomId = null)` (null, or why a room can't have it); `WallsAt(node)`, `RoadsAt(node)`; `FindNode(point, radius)`; `FindWallInterior(point, margin, out along)`; `Clone()`; constants `Epsilon` (1 mm), `MinWallLength`, `MinRoadLength` |
+| `Layout` | `Nodes`, `Walls`, `Roads`, `Objects`, `Rooms`; `GetNode(id)`, `GetWall(id)`, `GetRoad(id)`, `GetObject(id)`, `GetRoom(id)`, `GetOpening(id, out Wall wall)` (throw `LayoutException` if missing); `CheckRoomName(name, roomId = null)`, `CheckRoomPosition(point, roomId = null)` (null, or why a room can't have it); `WallsAt(node)`, `RoadsAt(node)`; `FindNode(point, radius)`; `FindWallInterior(point, margin, out along)`; `FindRoadInterior(point, margin, out t)` (the road whose surface is within `margin` of the point, away from its ends); `Clone()`; constants `Epsilon` (1 mm), `MinWallLength`, `MinRoadLength` |
 | `Node` | `Id`, `Position`, `HandlesBroken` (where exactly two roads meet here, their handles move independently) |
 | `Wall` | `Id`, `Start`, `End` (nodes), `Thickness`, `Height`, `StyleId`, `Openings`, `Data`; `Length`, `Direction`, `PointAt(along)`, `Along(point)`, `Across(point)`, `Touches(node)` |
-| `Road` | `Id`, `Start`, `End` (nodes), `Width`, `StyleId`, `StartHandle`, `EndHandle` (offsets from each node into the road; zero means none); `HandleAt(node)`; `StartControl`, `EndControl` (the cubic Bézier's control points: a node plus its handle, or without one, a third of the way to the other control point); `PointAt(t)`, `TangentAt(t)` (`t` from 0 at `Start` to 1 at `End`); `Length` (along the curve), `MinRadius` (its tightest bend; infinity when straight); `Touches(node)` |
+| `Road` | `Id`, `Start`, `End` (nodes), `Width`, `StyleId`, `StartHandle`, `EndHandle` (offsets from each node into the road; zero means none); `HandleAt(node)`; `StartControl`, `EndControl` (the cubic Bézier's control points: a node plus its handle, or without one, a third of the way to the other control point); `PointAt(t)`, `TangentAt(t)` (`t` from 0 at `Start` to 1 at `End`); `Nearest(point)` (the `t` of the nearest point on the curve); `Length` (along the curve), `MinRadius` (its tightest bend; infinity when straight); `Touches(node)` |
 | `Opening` | `Id`, `Kind` (`Window`, `Door`), `Shape`, `Bottom`, `Data` |
 | `Room` | `Id`, `Name`, `Position` (a point inside its space), `Data`; constant `MaxNameLength` (32) |
 | `PlacedObject` | `Id`, `PlaceableId`, `Position`, `Elevation`, `Rotation` (yaw), `Scale` (per axis, multiplies the prefab's scale), `Data` |
-| `LayoutGeometry` | `EndExtension(layout, wall, end)`, `Fits(wall, kind, shape)`, `SolidPieces(layout, wall)` (the wall's solid rectangles around its openings) |
+| `LayoutGeometry` | `EndExtension(layout, wall, end)`, `Fits(wall, kind, shape)`, `SolidPieces(layout, wall)` (the wall's solid rectangles around its openings); `Centreline(road)` and `At(line, s)` (a road's centre line as its mesh is built), `Trim(layout, road, end)` (how far short of a node a road's surface stops for the junction there), `Junction(layout, node)` (the junction surface's outline, counter-clockwise; empty where there's none) |
 | `LayoutSpaces` | `layout.EnclosedSpaces()` → `IReadOnlyList<Space>`, ordered by ids; `spaces.SpaceAt(Vector2 point)` → the `Space` holding it, or null; `layout.SpaceOf(room)` → its `Space`, or null when it is open; `layout.OpenEnds()` → `IReadOnlyList<Node>`, nodes that end exactly one wall, where a gap is |
 | `Space` | `IReadOnlyList<Vector2> Outline` (along wall centre lines, positive signed area); `IReadOnlyList<IReadOnlyList<Vector2>> Holes` (negative area); `IReadOnlyList<SpaceDoor> Doors` (`WallId`, `OpeningId`, by wall id then opening id); `bool Contains(Vector2 point)` |
 
@@ -98,21 +98,23 @@ Add it to the GameObject whose local floor plane holds the building.
 | `void Use(LayoutHistory history)` | Shows another history, keeping the GameObjects of walls and objects whose ids are still there |
 | `string Save(bool pretty = true)` | The layout as JSON |
 | `void Load(string json)` | Replaces the layout and starts a fresh history. Throws `LayoutException` for a broken file, or one using a wall style, road style or placeable this view doesn't have, and keeps the current layout. |
-| `GameObject GetInstance(string id)` | The GameObject showing a wall, opening, road or placed object, or `null` |
+| `GameObject GetInstance(string id)` | The GameObject showing a wall, opening, road, junction (by its node's id) or placed object, or `null` |
 | `string[] GetAnimations(string objectId)` | Clips the placed object's legacy `Animation` component can play; empty without one |
 | `string GetAnimation(string objectId)` | The clip it plays: its `animation` data (`AnimationKey`) when the clip exists, else the component's default clip |
 | `void Rebuild()` | Rebuilds everything (after changing a style's materials or models) |
 | `void ResetObjects()` | Puts every placed object back where the layout has it and stops its non-kinematic rigidbodies; Build mode calls it on entering. Edits move only the objects whose placement they change. |
 | `WallStyle StyleFor(Wall wall)`, `RoadStyle StyleFor(Road road)` | The style a wall or road uses |
 | `OpenDoor(id)`, `CloseDoor(id)`, `ToggleDoor(id)`, `GetDoorState(id)` | Doors take `DoorSeconds` (0.25 s) to swing. `DoorState`: `Closed`, `Opening`, `Open`, `Closing`. |
-| `event Action<LayoutElement> Spawned` | A wall, opening, road or placed object was built |
+| `event Action<LayoutElement> Spawned` | A wall, opening, road, junction or placed object was built |
 | `event Action<LayoutElement> Despawning` | One is about to be destroyed |
 | `event Action Rebuilt` | The scene matches the layout again |
 | `event Action<string, DoorState> DoorStateChanged` | A door changed state |
 
-`LayoutElement` (on every built GameObject): `Kind` (`Wall`, `Opening`, `PlacedObject`, `Road`) and `Id`.
+`LayoutElement` (on every built GameObject): `Kind` (`Wall`, `Opening`, `PlacedObject`, `Road`, `Junction`) and `Id` (a junction's is its node's).
 
 A road is one flat mesh following its curve, with three submeshes (surface, centre-line markings, kerb strips), and a `MeshCollider` on its surface 0.02 m above the floor, with its style's physics material, so a downward raycast hits it and its `LayoutElement` reports `Road`. Its vertices are in the view's local space; the road's GameObject sits at the view's origin.
+
+Where roads meet at a node at an angle (three or more, or two that don't run straight through), each road stops short of the node and a **junction** fills the gap: one flat mesh at the same height with the widest road's surface material, no markings, and a `MeshCollider` with its physics material. Its edges are each road's cut end and, between neighbouring roads, the corner where their edges meet, so the roads and the junction tile the surface without gaps or overlaps.
 
 ## Assets: WallStyle, RoadStyle and Catalog
 
@@ -201,8 +203,8 @@ The default bindings. Rebind with your own `InputActionAsset` containing every a
 | **Switch Walk/Build** | | Tab `[ToggleBuildMode]` |
 | **Tools** | panel buttons | 1 Select · 2 Wall · 3 Window · 4 Door · 5 Object `[Tool1–5]`; Room and Road have no key |
 | **Rooms** | Room tool: click an enclosed space to name it, or a room to rename it | Enter creates or renames · Esc cancels |
-| **Draw walls or roads** | click each corner; right-click stops. Roads snap to the grid at any angle and curve through each point. | Walls: Shift for any angle `[Fine]` · Roads: Shift for a straight road · Esc stops `[Cancel]` |
-| **Select / move** | click; drag; drop a node on a node or wall to connect | arrows move (Shift: 0.1 m) `[NudgeUp/Down/Left/Right]` |
+| **Draw walls or roads** | click each corner; right-click stops. Roads snap to the grid at any angle and curve through each point; a point on a road snaps onto it and splits it there. | Walls: Shift for any angle `[Fine]` · Roads: Shift for a straight road · Esc stops `[Cancel]` |
+| **Select / move** | click (a junction selects its node); drag; drop a node on a node, wall or road to connect | arrows move (Shift: 0.1 m) `[NudgeUp/Down/Left/Right]` |
 | **Road handles** | select a road node, then drag one of its orange handles | hold Cmd/Ctrl while dragging to break it from the other road's `[Command]` |
 | **Wall size** | | +/− height `[Grow/Shrink]` · [ ] thickness `[Narrower/Wider]` |
 | **Opening** | drag along the wall | ←/→ slide · ↑/↓ sill or height · +/− height · [ ] width · T open/close · H hinge side · J swing `[ToggleDoor, FlipHinge, FlipSwing]` |
@@ -332,7 +334,7 @@ Brake with the throttle released drives backwards once the vehicle is slower tha
 }
 ```
 
-Loading refuses: other versions, malformed JSON, missing or duplicate ids, references to missing nodes, nodes with no walls or roads, nodes joining both walls and roads, duplicate walls or roads between the same nodes, roads that are too short, not wide or bend tighter than half their width, openings that don't fit, unknown opening kinds, invalid scale or elevation, repeated data keys, and room names that are blank, too long or taken. A room's point is not checked: it may be open.
+Loading refuses: other versions, malformed JSON, missing or duplicate ids, references to missing nodes, nodes with no walls or roads, nodes joining both walls and roads, duplicate walls or roads between the same nodes, roads that are too short, not wide, bend tighter than half their width or cross another road without a shared node, openings that don't fit, unknown opening kinds, invalid scale or elevation, repeated data keys, and room names that are blank, too long or taken. A room's point is not checked: it may be open.
 
 **Command** (`LayoutCommandJson.ToJson(command)`), version 1: one object with `version`, `type` and that command's fields. Unity's JSON writer also writes the other fields with empty values, so a command is about 450 characters.
 

@@ -35,7 +35,7 @@ namespace Handyman
         [Header("Selection: {0}, {1}… are the values shown")]
         [TextArea] public string wall = "Wall: {0:0.00} m long, {1:0.0} m high, {2:0.00} m thick\nArrows move (Shift 0.1 m) · +/- height · [ ] thickness · Delete";
         [TextArea] public string node = "Node at ({0:0.0}, {1:0.0}), {2}\nDrag onto another node or wall to connect · Arrows move · Delete removes its walls";
-        [TextArea] public string roadNode = "Road node at ({0:0.0}, {1:0.0}), {2}\nDrag an orange handle to bend (Cmd/Ctrl: break it from the other road) · Drag onto another road's node to connect · Arrows move · Delete removes its roads";
+        [TextArea] public string roadNode = "Road node at ({0:0.0}, {1:0.0}), {2}\nDrag an orange handle to bend (Cmd/Ctrl: break it from the other road) · Drag onto another road or its node to connect · Arrows move · Delete removes its roads";
         [TextArea] public string road = "Road: {0:0.00} m long, {1:0.0} m wide\nDelete removes it";
         [TextArea] public string door = "Door: {0}, {1:0.0} × {2:0.0} m\n←/→ slide · ↑/↓ height · [ ] width · T open/close · H hinge side · J swing · Delete";
         [TextArea] public string window = "Window: {0:0.0} × {1:0.0} m, sill {2:0.0} m\n←/→ slide · ↑/↓ sill · +/- height · [ ] width · Delete";
@@ -55,7 +55,7 @@ namespace Handyman
         [TextArea] public string wallHelp = "Wall: click to start, click each corner. Snaps to the grid, straight along it; hold Shift for any angle. Ending on a wall connects and ends the chain. Esc or right-click stops.";
         [TextArea] public string windowHelp = "Window: hover a wall and click to cut a window.";
         [TextArea] public string doorHelp = "Door: hover a wall and click to place a door.";
-        [TextArea] public string roadHelp = "Road: click to start, click each point; the road curves smoothly through them. Snaps to the grid; hold Shift for a straight road. Ending on a road connects and ends the chain. Roads and walls never share a node. Esc or right-click stops.";
+        [TextArea] public string roadHelp = "Road: click to start, click each point; the road curves smoothly through them. Snaps to the grid; hold Shift for a straight road. Ending on a road connects to it and ends the chain; roads can't cross without meeting. Roads and walls never share a node. Esc or right-click stops.";
         [TextArea] public string roomHelp = "Room: click a space the walls enclose to name it; it needs a door. Click a room to rename or delete it. Red nodes are wall ends that leave a gap.";
         [TextArea] public string objectHelp = "Object: pick from the catalog, click to place. Z/X turn the next one. Wall-hugging items snap flush to walls; Shift places freely.";
         [TextArea] public string cameraHelp = "Camera: right-drag or Alt+drag orbit · scroll zoom · Shift+scroll, WASD or middle-drag pan · Q/E rotate · R/F zoom · Cmd/Ctrl+Z undo (+Shift redo)";
