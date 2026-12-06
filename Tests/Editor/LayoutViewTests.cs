@@ -437,10 +437,10 @@ namespace Handyman.Tests
             var road = Elements(LayoutElementKind.Road).Single();
             Assert.AreEqual(id, road.Id);
             var bounds = road.GetComponent<MeshFilter>().sharedMesh.bounds;
-            Assert.AreEqual(6f, bounds.size.x, 1e-3);
-            Assert.AreEqual(10f, bounds.size.z, 1e-3);
+            Assert.AreEqual(10f, bounds.size.x, 1e-3);
+            Assert.AreEqual(6f, bounds.size.z, 1e-3);
             Assert.Less(bounds.size.y, 0.05f);
-            Assert.AreEqual(1, road.GetComponents<BoxCollider>().Length);
+            Assert.AreEqual(1, road.GetComponents<Collider>().Length);
 
             Physics.SyncTransforms();
             Assert.IsTrue(Physics.Raycast(new Vector3(5, 10, 2), Vector3.down, out var hit, 20));
@@ -468,6 +468,27 @@ namespace Handyman.Tests
             Assert.AreEqual(1, Elements(LayoutElementKind.Road).Length);
             H.Undo();
             Assert.AreEqual(2, Elements(LayoutElementKind.Road).Length);
+        }
+
+        [Test]
+        public void ACurvedRoadsMeshAndColliderFollowTheCurve()
+        {
+            var a = H.Execute(new AddRoad(Vector2.zero, new Vector2(10, 0), 6)).RoadId;
+            var straight = view.GetInstance(a);
+            H.Execute(new AddRoad(new Vector2(10, 0), new Vector2(10, 10), 6, smooth: true));
+            Assert.AreNotSame(straight, view.GetInstance(a), "a handle change rebuilds the road");
+            var road = H.Layout.GetRoad(a);
+            Vector2 mid = road.PointAt(0.5f), left = Vector2.Perpendicular(road.TangentAt(0.5f).normalized);
+            Assert.Greater(Vector2.Distance(mid, new Vector2(5, 0)), 0.5f, "the road bends");
+
+            Physics.SyncTransforms();
+            bool Hits(Vector2 p) => Physics.Raycast(new Vector3(p.x, 10, p.y), Vector3.down, out var hit, 20) && hit.collider.GetComponentInParent<LayoutElement>().Id == a;
+            Assert.IsTrue(Hits(mid + left * 2.8f));
+            Assert.IsTrue(Hits(mid - left * 2.8f));
+            Assert.IsFalse(Hits(mid + left * 3.3f));
+            Assert.IsFalse(Hits(mid - left * 3.3f));
+            var bounds = view.GetInstance(a).GetComponent<MeshFilter>().sharedMesh.bounds;
+            Assert.Less(bounds.min.z, -3.5f, "the mesh follows the bend");
         }
 
         [Test]

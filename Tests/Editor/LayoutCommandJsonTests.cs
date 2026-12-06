@@ -35,6 +35,8 @@ namespace Handyman.Tests
             h.Execute(new AddRoad(new Vector2(8, 10), new Vector2(8, 20), 4));
             h.Execute(new RemoveRoad(h.Execute(new AddRoad(new Vector2(30, 0), new Vector2(40, 0), 6)).RoadId));
             h.Execute(new MoveNode(h.Layout.GetRoad(road).Start.Id, new Vector2(-2, 10)));
+            var curve = h.Execute(new AddRoad(new Vector2(8, 20), new Vector2(20, 24), 4, smooth: true)).RoadId;
+            h.Execute(new SetRoadHandle(curve, h.Layout.GetRoad(curve).Start.Id, new Vector2(3, 1), broken: true));
             return (h, log);
         }
 

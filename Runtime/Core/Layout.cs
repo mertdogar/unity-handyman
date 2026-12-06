@@ -14,6 +14,8 @@ namespace Handyman
     {
         public string Id { get; }
         public Vector2 Position { get; internal set; }
+        // Where exactly two roads meet here, their handles move independently instead of staying in line.
+        public bool HandlesBroken { get; internal set; }
         internal Node(string id, Vector2 position) { Id = id; Position = position; }
     }
 
@@ -64,23 +66,82 @@ namespace Handyman
         public bool Touches(Node n) => Start == n || End == n;
     }
 
-    // A flat strip between two nodes that join only roads. See ADR 0002.
+    // A flat strip between two nodes that join only roads, bending as a cubic Bézier through each end's handle. See ADR 0002.
     public sealed class Road
     {
+        const int Samples = 64;
+
         public string Id { get; }
         public Node Start { get; internal set; }
         public Node End { get; internal set; }
         public float Width { get; internal set; }
         public string StyleId { get; internal set; }
+        // Each end's handle, from its node into the road. Zero means none: that end aims a third of the way to the other end's control point.
+        public Vector2 StartHandle { get; internal set; }
+        public Vector2 EndHandle { get; internal set; }
 
-        internal Road(string id, Node start, Node end, float width, string styleId)
+        internal Road(string id, Node start, Node end, float width, string styleId, Vector2 startHandle = default, Vector2 endHandle = default)
         {
-            Id = id; Start = start; End = end; Width = width; StyleId = styleId;
+            Id = id; Start = start; End = end; Width = width; StyleId = styleId; StartHandle = startHandle; EndHandle = endHandle;
         }
 
-        public float Length => Vector2.Distance(Start.Position, End.Position);
-        public Vector2 Direction => (End.Position - Start.Position).normalized;
         public bool Touches(Node n) => Start == n || End == n;
+        public Vector2 HandleAt(Node n) => n == Start ? StartHandle : n == End ? EndHandle : throw new LayoutException($"Road \"{Id}\" doesn't end at node \"{n.Id}\"");
+
+        internal void SetHandle(Node n, Vector2 handle)
+        {
+            if (n == Start) StartHandle = handle;
+            else if (n == End) EndHandle = handle;
+            else throw new LayoutException($"Road \"{Id}\" doesn't end at node \"{n.Id}\"");
+        }
+
+        // The Bézier control points next to Start and End.
+        public Vector2 StartControl => StartHandle != Vector2.zero ? Start.Position + StartHandle : Start.Position + ((EndHandle != Vector2.zero ? End.Position + EndHandle : End.Position) - Start.Position) / 3;
+        public Vector2 EndControl => EndHandle != Vector2.zero ? End.Position + EndHandle : End.Position + ((StartHandle != Vector2.zero ? Start.Position + StartHandle : Start.Position) - End.Position) / 3;
+
+        // t runs from 0 at Start to 1 at End.
+        public Vector2 PointAt(float t)
+        {
+            float u = 1 - t;
+            return u * u * u * Start.Position + 3 * u * u * t * StartControl + 3 * u * t * t * EndControl + t * t * t * End.Position;
+        }
+
+        // The derivative at t: the direction of travel, scaled.
+        public Vector2 TangentAt(float t)
+        {
+            float u = 1 - t;
+            return 3 * (u * u * (StartControl - Start.Position) + 2 * u * t * (EndControl - StartControl) + t * t * (End.Position - EndControl));
+        }
+
+        // The tightest radius the road bends at, sampled along it; infinity when straight.
+        public float MinRadius
+        {
+            get
+            {
+                Vector2 a = Start.Position - 2 * StartControl + EndControl, b = StartControl - 2 * EndControl + End.Position;
+                float min = float.PositiveInfinity;
+                for (int i = 0; i <= Samples; i++)
+                {
+                    float t = (float)i / Samples;
+                    Vector2 d = TangentAt(t), dd = 6 * ((1 - t) * a + t * b);
+                    float cross = Mathf.Abs(d.x * dd.y - d.y * dd.x), speed = d.magnitude;
+                    float radius = cross > 0 ? speed * speed * speed / cross : speed > 0 ? float.PositiveInfinity : 0;
+                    min = Mathf.Min(min, radius);
+                }
+                return min;
+            }
+        }
+
+        // Along the curve, sampled.
+        public float Length
+        {
+            get
+            {
+                float length = 0;
+                for (int i = 1; i <= Samples; i++) length += Vector2.Distance(PointAt((i - 1f) / Samples), PointAt((float)i / Samples));
+                return length;
+            }
+        }
     }
 
     public sealed class PlacedObject
@@ -184,7 +245,7 @@ namespace Handyman
         {
             var c = new Layout { nextId = nextId };
             var map = new Dictionary<Node, Node>();
-            foreach (var n in nodes) { var m = new Node(n.Id, n.Position); map[n] = m; c.nodes.Add(m); }
+            foreach (var n in nodes) { var m = new Node(n.Id, n.Position) { HandlesBroken = n.HandlesBroken }; map[n] = m; c.nodes.Add(m); }
             foreach (var w in walls)
             {
                 var cw = new Wall(w.Id, map[w.Start], map[w.End], w.Thickness, w.Height, w.StyleId);
@@ -197,7 +258,7 @@ namespace Handyman
                 }
                 c.walls.Add(cw);
             }
-            foreach (var r in roads) c.roads.Add(new Road(r.Id, map[r.Start], map[r.End], r.Width, r.StyleId));
+            foreach (var r in roads) c.roads.Add(new Road(r.Id, map[r.Start], map[r.End], r.Width, r.StyleId, r.StartHandle, r.EndHandle));
             foreach (var o in objects)
             {
                 var co = new PlacedObject(o.Id, o.PlaceableId, o.Position, o.Elevation, o.Rotation, o.Scale);
@@ -334,6 +395,7 @@ namespace Handyman
             {
                 if (r.Length < MinRoadLength) throw new LayoutException($"Road \"{r.Id}\" would be shorter than {MinRoadLength} m");
                 if (r.Width <= 0) throw new LayoutException($"Road \"{r.Id}\" needs a positive width");
+                if (r.MinRadius < r.Width / 2) throw new LayoutException($"Road \"{r.Id}\" would bend tighter than half its width ({r.Width / 2:0.##} m)");
             }
         }
 

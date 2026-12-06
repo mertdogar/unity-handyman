@@ -400,31 +400,61 @@ namespace Handyman
         const float RoadTop = 0.02f, Paint = 0.005f, Kerb = 0.3f, Line = 0.15f, Dash = 1.5f;
 
         static string Signature(Road r, RoadStyle style) =>
-            string.Join(",", new[] { r.Start.Position.x, r.Start.Position.y, r.End.Position.x, r.End.Position.y, r.Width }.Select(f => f.ToString("R", CultureInfo.InvariantCulture)))
+            string.Join(",", new[] { r.Start.Position.x, r.Start.Position.y, r.End.Position.x, r.End.Position.y, r.Width, r.StartHandle.x, r.StartHandle.y, r.EndHandle.x, r.EndHandle.y }
+                .Select(f => f.ToString("R", CultureInfo.InvariantCulture)))
             + "|" + (style ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(style) : 0);
 
-        // A flat slab with one collider, a dashed centre line and a kerb strip along each edge, all within its width.
+        // A flat surface along the road's curve with a dashed centre line and a strip along each edge, all within its
+        // width, and a mesh collider on the surface.
         BuiltRoad BuildRoad(Road r, RoadStyle style, string signature)
         {
             var b = new BuiltRoad { signature = signature };
             var t = Child(built, r.Id, LayoutElementKind.Road);
             b.go = t.gameObject;
-            t.localPosition = new Vector3(r.Start.Position.x, 0, r.Start.Position.y);
-            t.localRotation = Quaternion.LookRotation(new Vector3(r.Direction.x, 0, r.Direction.y));
 
-            float length = r.Length, kerb = Mathf.Min(Kerb, r.Width / 4), paintY = RoadTop + Paint / 2;
-            var mesh = new BoxMesh();
-            Vector3 c = new(0, RoadTop / 2, length / 2), s = new(r.Width, RoadTop, length);
-            mesh.Add(c, s, 0);
-            AddBox(t.gameObject, c, s);
-            for (float a = Dash / 2; a < length; a += Dash * 2)
+            // The centre line as points with their left normals and distances along it.
+            var line = new List<(Vector2 p, Vector2 left, float s)>();
+            int steps = Mathf.Clamp(Mathf.CeilToInt(r.Length * 2), 1, 512);
+            for (int i = 0; i <= steps; i++)
             {
-                float dash = Mathf.Min(Dash, length - a);
-                mesh.Add(new Vector3(0, paintY, a + dash / 2), new Vector3(Mathf.Min(Line, r.Width / 10), Paint, dash), 1);
+                float u = (float)i / steps;
+                var p = r.PointAt(u);
+                line.Add((p, Vector2.Perpendicular(r.TangentAt(u).normalized), i == 0 ? 0 : line[i - 1].s + Vector2.Distance(line[i - 1].p, p)));
             }
-            foreach (var side in new[] { -1, 1 })
-                mesh.Add(new Vector3(side * (r.Width - kerb) / 2, paintY, length / 2), new Vector3(kerb, Paint, length), 2);
+            float length = line[^1].s, kerb = Mathf.Min(Kerb, r.Width / 4), paintY = RoadTop + Paint;
+
+            // From `from` to `to` metres along the road, between `x0` and `x1` metres left of its centre line.
+            void Strip(BoxMesh m, float from, float to, float x0, float x1, float y, int submesh)
+            {
+                var a = new List<Vector3>();
+                var c = new List<Vector3>();
+                void At(Vector2 p, Vector2 n) { a.Add(new Vector3(p.x + n.x * x0, y, p.y + n.y * x0)); c.Add(new Vector3(p.x + n.x * x1, y, p.y + n.y * x1)); }
+                for (int i = 0; i + 1 < line.Count; i++)
+                {
+                    var (p, n, s) = line[i];
+                    var (q, nq, sq) = line[i + 1];
+                    if (sq < from) continue;
+                    if (a.Count == 0) { float k = Mathf.InverseLerp(s, sq, from); At(Vector2.Lerp(p, q, k), Vector2.Lerp(n, nq, k).normalized); }
+                    float e = Mathf.InverseLerp(s, sq, to);
+                    if (sq >= to) { At(Vector2.Lerp(p, q, e), Vector2.Lerp(n, nq, e).normalized); break; }
+                    At(q, nq);
+                }
+                m.Strip(a, c, submesh);
+            }
+
+            var mesh = new BoxMesh();
+            Strip(mesh, 0, length, -r.Width / 2, r.Width / 2, RoadTop, 0);
+            float half = Mathf.Min(Line, r.Width / 10) / 2;
+            for (float d = Dash / 2; d < length; d += Dash * 2) Strip(mesh, d, Mathf.Min(d + Dash, length), -half, half, paintY, 1);
+            Strip(mesh, 0, length, -r.Width / 2, -r.Width / 2 + kerb, paintY, 2);
+            Strip(mesh, 0, length, r.Width / 2 - kerb, r.Width / 2, paintY, 2);
             Render(t.gameObject, mesh, r.Id, b.meshes, Mat(style ? style.surface : null), Mat(style ? style.markings : null), Mat(style ? style.kerbs : null));
+
+            var surface = new BoxMesh();
+            Strip(surface, 0, length, -r.Width / 2, r.Width / 2, RoadTop, 0);
+            var collision = surface.ToMesh(r.Id + " Collider");
+            b.meshes.Add(collision);
+            t.gameObject.AddComponent<MeshCollider>().sharedMesh = collision;
 
             Spawned?.Invoke(t.GetComponent<LayoutElement>());
             return b;

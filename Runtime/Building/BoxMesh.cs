@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Handyman
 {
-    // Collects axis-aligned boxes into one mesh. UVs are in metres, so tiling materials line up across pieces.
+    // Collects axis-aligned boxes and flat strips into one mesh. UVs are in metres, so tiling materials line up across pieces.
     internal sealed class BoxMesh
     {
         readonly List<Vector3> vertices = new(), normals = new();
@@ -19,8 +19,7 @@ namespace Handyman
 
         public void Add(Vector3 center, Vector3 size, int submesh = 0)
         {
-            while (submeshes.Count <= submesh) submeshes.Add(new List<int>());
-            var tris = submeshes[submesh];
+            var tris = Triangles(submesh);
             Vector3 h = size / 2;
             foreach (var (n, u, v) in Faces)
             {
@@ -37,6 +36,32 @@ namespace Handyman
                 if (clockwise) tris.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
                 else tris.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
             }
+        }
+
+        // A strip facing up between two rows of points, a[i] across from b[i].
+        public void Strip(IReadOnlyList<Vector3> a, IReadOnlyList<Vector3> b, int submesh = 0)
+        {
+            var tris = Triangles(submesh);
+            int start = vertices.Count;
+            for (int k = 0; k < a.Count; k++)
+                foreach (var q in new[] { a[k], b[k] })
+                {
+                    vertices.Add(q);
+                    normals.Add(Vector3.up);
+                    uvs.Add(new Vector2(q.x, q.z));
+                }
+            for (int k = 0; k + 1 < a.Count; k++)
+            {
+                int i = start + 2 * k;
+                if (Vector3.Cross(b[k] - a[k], a[k + 1] - a[k]).y > 0) tris.AddRange(new[] { i, i + 1, i + 2, i + 1, i + 3, i + 2 });
+                else tris.AddRange(new[] { i, i + 2, i + 1, i + 1, i + 2, i + 3 });
+            }
+        }
+
+        List<int> Triangles(int submesh)
+        {
+            while (submeshes.Count <= submesh) submeshes.Add(new List<int>());
+            return submeshes[submesh];
         }
 
         public Mesh ToMesh(string name)

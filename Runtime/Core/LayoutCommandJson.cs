@@ -21,10 +21,10 @@ namespace Handyman
             public int version;
             public string type;
             public string wall, node, opening, @object, placeable, style, kind, element, key, value, room, name, road;
-            public Vector2 from, to, delta, position;
+            public Vector2 from, to, delta, position, handle;
             public float thickness, height, rotation, elevation, width;
             public Vector3 scale;
-            public bool connect;
+            public bool connect, smooth, broken;
             public ShapeDto shape;
         }
 
@@ -69,7 +69,8 @@ namespace Handyman
             SetWall c => new Dto { type = "setWall", wall = c.WallId, thickness = c.Thickness, height = c.Height, style = c.StyleId ?? "" },
             RemoveWall c => new Dto { type = "removeWall", wall = c.WallId },
             RemoveNode c => new Dto { type = "removeNode", node = c.NodeId },
-            AddRoad c => new Dto { type = "addRoad", from = c.From, to = c.To, width = c.Width, style = c.StyleId ?? "" },
+            AddRoad c => new Dto { type = "addRoad", from = c.From, to = c.To, width = c.Width, style = c.StyleId ?? "", smooth = c.Smooth },
+            SetRoadHandle c => new Dto { type = "setRoadHandle", road = c.RoadId, node = c.NodeId, handle = c.Handle, broken = c.Broken },
             RemoveRoad c => new Dto { type = "removeRoad", road = c.RoadId },
             AddOpening c => new Dto { type = "addOpening", wall = c.WallId, kind = Kind(c.Kind), shape = Shape(c.Shape) },
             SetOpening c => new Dto { type = "setOpening", opening = c.OpeningId, shape = Shape(c.Shape) },
@@ -93,7 +94,8 @@ namespace Handyman
             "setWall" => new SetWall(d.wall, d.thickness, d.height, NullIfEmpty(d.style)),
             "removeWall" => new RemoveWall(d.wall),
             "removeNode" => new RemoveNode(d.node),
-            "addRoad" => new AddRoad(d.from, d.to, d.width, NullIfEmpty(d.style)),
+            "addRoad" => new AddRoad(d.from, d.to, d.width, NullIfEmpty(d.style), d.smooth),
+            "setRoadHandle" => new SetRoadHandle(d.road, d.node, d.handle, d.broken),
             "removeRoad" => new RemoveRoad(d.road),
             "addOpening" => new AddOpening(d.wall, ParseKind(d.kind), Shape(d.shape)),
             "setOpening" => new SetOpening(d.opening, Shape(d.shape)),

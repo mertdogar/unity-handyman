@@ -8,17 +8,18 @@ namespace Handyman
     // Versioned JSON for layouts. Positions are metres on the floor plane: x, and y for the scene's Z axis.
     // Loading checks every reference and rule and throws LayoutException instead of repairing anything.
     // Version 2 added a placed object's elevation and per-axis scale, version 3 the game's own data on walls,
-    // openings and placed objects, version 4 rooms, version 5 roads. Older files still load.
+    // openings and placed objects, version 4 rooms, version 5 roads, version 6 road handles. Older files still load,
+    // their roads straight.
     public static class LayoutJson
     {
-        public const int Version = 5;
+        public const int Version = 6;
 
         [Serializable] class Doc { public int version; public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<RoadDto> roads = new(); public List<ObjectDto> objects = new(); public List<RoomDto> rooms = new(); }
         [Serializable] class DocV1 { public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<ObjectDtoV1> objects = new(); }
         [Serializable] class ObjectDtoV1 { public string id, placeable; public float x, y, rotation, scale; }
-        [Serializable] class NodeDto { public string id; public float x, y; }
+        [Serializable] class NodeDto { public string id; public float x, y; public bool handlesBroken; }
         [Serializable] class WallDto { public string id, start, end, style; public float thickness, height; public List<OpeningDto> openings = new(); public List<DataDto> data = new(); }
-        [Serializable] class RoadDto { public string id, start, end, style; public float width; }
+        [Serializable] class RoadDto { public string id, start, end, style; public float width; public Vector2 startHandle, endHandle; }
         [Serializable] class OpeningDto { public string id, kind; public float offset, width, height, sill; public bool hingeAtEnd, swingFlipped; public List<DataDto> data = new(); }
         [Serializable] class ObjectDto { public string id, placeable; public float x, y, elevation, rotation; public Vector3 scale; public List<DataDto> data = new(); }
         [Serializable] class RoomDto { public string id, name; public float x, y; public List<DataDto> data = new(); }
@@ -44,7 +45,7 @@ namespace Handyman
             {
                 version = Version,
                 nextId = layout.nextId,
-                nodes = layout.Nodes.Select(n => new NodeDto { id = n.Id, x = n.Position.x, y = n.Position.y }).ToList(),
+                nodes = layout.Nodes.Select(n => new NodeDto { id = n.Id, x = n.Position.x, y = n.Position.y, handlesBroken = n.HandlesBroken }).ToList(),
                 walls = layout.Walls.Select(w => new WallDto
                 {
                     id = w.Id, start = w.Start.Id, end = w.End.Id, style = w.StyleId ?? "", thickness = w.Thickness, height = w.Height, data = Data(w.Data),
@@ -55,7 +56,7 @@ namespace Handyman
                         hingeAtEnd = o.Shape.HingeAtEnd, swingFlipped = o.Shape.SwingFlipped, data = Data(o.Data),
                     }).ToList(),
                 }).ToList(),
-                roads = layout.Roads.Select(r => new RoadDto { id = r.Id, start = r.Start.Id, end = r.End.Id, style = r.StyleId ?? "", width = r.Width }).ToList(),
+                roads = layout.Roads.Select(r => new RoadDto { id = r.Id, start = r.Start.Id, end = r.End.Id, style = r.StyleId ?? "", width = r.Width, startHandle = r.StartHandle, endHandle = r.EndHandle }).ToList(),
                 objects = layout.Objects.Select(o => new ObjectDto { id = o.Id, placeable = o.PlaceableId, x = o.Position.x, y = o.Position.y, elevation = o.Elevation, rotation = o.Rotation, scale = o.Scale, data = Data(o.Data) }).ToList(),
                 rooms = layout.Rooms.Select(r => new RoomDto { id = r.Id, name = r.Name, x = r.Position.x, y = r.Position.y, data = Data(r.Data) }).ToList(),
             };
@@ -94,7 +95,7 @@ namespace Handyman
             foreach (var n in doc.nodes)
             {
                 Claim(n.id, "node");
-                var node = new Node(n.id, new Vector2(n.x, n.y));
+                var node = new Node(n.id, new Vector2(n.x, n.y)) { HandlesBroken = n.handlesBroken };
                 nodes[n.id] = node;
                 layout.nodes.Add(node);
             }
@@ -128,7 +129,7 @@ namespace Handyman
             foreach (var r in doc.roads ?? new List<RoadDto>())
             {
                 Claim(r.id, "road");
-                var road = new Road(r.id, Ref(r.start, $"Road \"{r.id}\""), Ref(r.end, $"Road \"{r.id}\""), r.width, string.IsNullOrEmpty(r.style) ? null : r.style);
+                var road = new Road(r.id, Ref(r.start, $"Road \"{r.id}\""), Ref(r.end, $"Road \"{r.id}\""), r.width, string.IsNullOrEmpty(r.style) ? null : r.style, r.startHandle, r.endHandle);
                 if (road.Start == road.End) throw new LayoutException($"Road \"{r.id}\" starts and ends at the same node");
                 layout.roads.Add(road);
             }
