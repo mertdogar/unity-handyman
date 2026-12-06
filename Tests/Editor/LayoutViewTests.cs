@@ -652,5 +652,27 @@ namespace Handyman.Tests
             Assert.Throws<LayoutException>(() => view.Load(LayoutJson.ToJson(h.Layout)));
             Assert.IsEmpty(view.Layout.Roads);
         }
+
+        [Test]
+        public void AClosedTrackShowsItsStartLineAndDirectionWithoutACollider()
+        {
+            var corners = new Vector2[] { new(0, 0), new(20, 0), new(20, 20), new(0, 20) };
+            var roads = Enumerable.Range(0, 4).Select(i => H.Execute(new AddRoad(corners[i], corners[(i + 1) % 4], 6)).RoadId).ToArray();
+            var id = H.Execute(new AddTrack("Oval", roads)).TrackId;
+            H.Execute(new MoveStartLine(id, new Vector2(10, 0)));
+            var track = Elements(LayoutElementKind.Track).Single();
+            Assert.AreEqual(id, track.Id);
+            Assert.AreSame(track.gameObject, view.GetInstance(id));
+            Assert.IsNull(track.GetComponent<Collider>());
+            var bounds = track.GetComponent<MeshFilter>().sharedMesh.bounds;
+            Assert.AreEqual(9.7f, bounds.min.x, 1e-3, "the start line across the road at x = 10");
+            Assert.AreEqual(6f, bounds.size.z, 1e-3);
+            Assert.AreEqual(13.8f, bounds.max.x, 1e-3, "the arrow's tip, ahead in the direction of travel");
+
+            H.Execute(new RemoveRoad(roads[2]));
+            Assert.IsEmpty(Elements(LayoutElementKind.Track), "an open track shows nothing");
+            H.Undo();
+            Assert.AreEqual(id, Elements(LayoutElementKind.Track).Single().Id);
+        }
     }
 }

@@ -8,13 +8,13 @@ namespace Handyman
     // Versioned JSON for layouts. Positions are metres on the floor plane: x, and y for the scene's Z axis.
     // Loading checks every reference and rule and throws LayoutException instead of repairing anything.
     // Version 2 added a placed object's elevation and per-axis scale, version 3 the game's own data on walls,
-    // openings and placed objects, version 4 rooms, version 5 roads, version 6 road handles. Older files still load,
-    // their roads straight.
+    // openings and placed objects, version 4 rooms, version 5 roads, version 6 road handles, version 7 tracks. Older files
+    // still load, their roads straight.
     public static class LayoutJson
     {
-        public const int Version = 6;
+        public const int Version = 7;
 
-        [Serializable] class Doc { public int version; public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<RoadDto> roads = new(); public List<ObjectDto> objects = new(); public List<RoomDto> rooms = new(); }
+        [Serializable] class Doc { public int version; public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<RoadDto> roads = new(); public List<ObjectDto> objects = new(); public List<RoomDto> rooms = new(); public List<TrackDto> tracks = new(); }
         [Serializable] class DocV1 { public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<ObjectDtoV1> objects = new(); }
         [Serializable] class ObjectDtoV1 { public string id, placeable; public float x, y, rotation, scale; }
         [Serializable] class NodeDto { public string id; public float x, y; public bool handlesBroken; }
@@ -23,6 +23,7 @@ namespace Handyman
         [Serializable] class OpeningDto { public string id, kind; public float offset, width, height, sill; public bool hingeAtEnd, swingFlipped; public List<DataDto> data = new(); }
         [Serializable] class ObjectDto { public string id, placeable; public float x, y, elevation, rotation; public Vector3 scale; public List<DataDto> data = new(); }
         [Serializable] class RoomDto { public string id, name; public float x, y; public List<DataDto> data = new(); }
+        [Serializable] class TrackDto { public string id, name; public List<string> route = new(); public float startLine; }
         [Serializable] class DataDto { public string key, value; }
 
         static List<DataDto> Data(IReadOnlyDictionary<string, string> d) =>
@@ -59,6 +60,7 @@ namespace Handyman
                 roads = layout.Roads.Select(r => new RoadDto { id = r.Id, start = r.Start.Id, end = r.End.Id, style = r.StyleId ?? "", width = r.Width, startHandle = r.StartHandle, endHandle = r.EndHandle }).ToList(),
                 objects = layout.Objects.Select(o => new ObjectDto { id = o.Id, placeable = o.PlaceableId, x = o.Position.x, y = o.Position.y, elevation = o.Elevation, rotation = o.Rotation, scale = o.Scale, data = Data(o.Data) }).ToList(),
                 rooms = layout.Rooms.Select(r => new RoomDto { id = r.Id, name = r.Name, x = r.Position.x, y = r.Position.y, data = Data(r.Data) }).ToList(),
+                tracks = layout.Tracks.Select(t => new TrackDto { id = t.Id, name = t.Name, route = t.Route.ToList(), startLine = t.StartLine }).ToList(),
             };
             return JsonUtility.ToJson(doc, pretty);
         }
@@ -155,6 +157,14 @@ namespace Handyman
                 layout.rooms.Add(room);
             }
 
+            // Tracks may be open, so only their names are checked here.
+            foreach (var t in doc.tracks ?? new List<TrackDto>())
+            {
+                Claim(t.id, "track");
+                if (layout.CheckTrackName(t.name) is { } reason) throw new LayoutException($"Track \"{t.id}\": {reason}");
+                layout.tracks.Add(new Track(t.id, t.name, t.route ?? new List<string>(), t.startLine));
+            }
+
             if (layout.nodes.Any(n => !layout.WallsAt(n).Any() && !layout.RoadsAt(n).Any())) throw new LayoutException("A node has no walls or roads");
             foreach (var n in layout.nodes) layout.ValidateNode(n);
             var pairs = new HashSet<(Node, Node)>();
@@ -168,7 +178,7 @@ namespace Handyman
             layout.Validate(layout.walls);
             layout.ValidateRoads(layout.roads);
 
-            layout.nextId = Math.Max(doc.nextId, ids.Select(SuffixNumber).DefaultIfEmpty(0).Max());
+            layout.nextId = Math.Max(doc.nextId, ids.Concat(layout.tracks.SelectMany(t => t.route)).Select(SuffixNumber).DefaultIfEmpty(0).Max());
             return layout;
         }
 

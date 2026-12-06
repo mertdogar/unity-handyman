@@ -23,6 +23,15 @@ namespace Handyman.Tests
         }
 
         [Test]
+        public void OpenTracksAreLabelledLikeOpenRooms()
+        {
+            var t = new BuildModeText();
+            Assert.AreEqual("Oval", t.Label(new TrackLabel(Vector3.zero, "track-1", "Oval", false)));
+            Assert.AreEqual("Oval (open)", t.Label(new TrackLabel(Vector3.zero, "track-1", "Oval", true)));
+            Assert.AreEqual("Track", t.Tool(BuildTool.Track));
+        }
+
+        [Test]
         public void HelpEndsWithTheCameraLine()
         {
             var t = new BuildModeText { doorHelp = "Kapı", cameraHelp = "Kamera" };

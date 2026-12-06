@@ -20,7 +20,8 @@ namespace Handyman
         {
             public int version;
             public string type;
-            public string wall, node, opening, @object, placeable, style, kind, element, key, value, room, name, road;
+            public string wall, node, opening, @object, placeable, style, kind, element, key, value, room, name, road, track;
+            public string[] route;
             public Vector2 from, to, delta, position, handle;
             public float thickness, height, rotation, elevation, width;
             public Vector3 scale;
@@ -82,6 +83,11 @@ namespace Handyman
             RenameRoom c => new Dto { type = "renameRoom", room = c.RoomId, name = c.Name },
             MoveRoom c => new Dto { type = "moveRoom", room = c.RoomId, position = c.Position },
             RemoveRoom c => new Dto { type = "removeRoom", room = c.RoomId },
+            AddTrack c => new Dto { type = "addTrack", name = c.Name, route = c.Route.ToArray() },
+            RenameTrack c => new Dto { type = "renameTrack", track = c.TrackId, name = c.Name },
+            RerouteTrack c => new Dto { type = "rerouteTrack", track = c.TrackId, route = c.Route.ToArray() },
+            MoveStartLine c => new Dto { type = "moveStartLine", track = c.TrackId, position = c.Position },
+            RemoveTrack c => new Dto { type = "removeTrack", track = c.TrackId },
             SetData c => new Dto { type = "setData", element = c.ElementId, key = c.Key, value = c.Value ?? "" },
             _ => throw new LayoutException($"{command.GetType().Name} can't be saved as JSON"),
         };
@@ -107,6 +113,11 @@ namespace Handyman
             "renameRoom" => new RenameRoom(d.room, d.name),
             "moveRoom" => new MoveRoom(d.room, d.position),
             "removeRoom" => new RemoveRoom(d.room),
+            "addTrack" => new AddTrack(d.name, d.route),
+            "renameTrack" => new RenameTrack(d.track, d.name),
+            "rerouteTrack" => new RerouteTrack(d.track, d.route),
+            "moveStartLine" => new MoveStartLine(d.track, d.position),
+            "removeTrack" => new RemoveTrack(d.track),
             "setData" => new SetData(d.element, d.key, NullIfEmpty(d.value)),
             _ => throw new LayoutException($"Unknown command type \"{d.type}\""),
         };

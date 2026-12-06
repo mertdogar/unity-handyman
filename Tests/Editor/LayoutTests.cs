@@ -23,7 +23,8 @@ namespace Handyman.Tests
         internal static string Describe(Layout l) =>
             string.Join("|", l.Walls.Select(w => $"{w.Id}:{w.Start.Id}({w.Start.Position.x:0.##},{w.Start.Position.y:0.##})->{w.End.Id}({w.End.Position.x:0.##},{w.End.Position.y:0.##}) t{w.Thickness:0.###} h{w.Height:0.###} s{w.StyleId}{D(w.Data)}[{string.Join(",", w.Openings.Select(o => $"{o.Id}:{o.Kind}@{o.Shape.Offset:0.##}w{o.Shape.Width:0.##}h{o.Shape.Height:0.##}s{o.Shape.Sill:0.##}{(o.Shape.HingeAtEnd ? "E" : "")}{(o.Shape.SwingFlipped ? "F" : "")}{D(o.Data)}"))}]"))
             + "#" + string.Join("|", l.Objects.Select(o => $"{o.Id}:{o.PlaceableId}({o.Position.x:0.##},{o.Position.y:0.##})e{o.Elevation:0.##}r{o.Rotation:0}s{o.Scale.x:0.##},{o.Scale.y:0.##},{o.Scale.z:0.##}{D(o.Data)}"))
-            + "#" + string.Join("|", l.Roads.Select(r => $"{r.Id}:{r.Start.Id}({r.Start.Position.x:0.##},{r.Start.Position.y:0.##}){H(r.Start, r.StartHandle)}->{r.End.Id}({r.End.Position.x:0.##},{r.End.Position.y:0.##}){H(r.End, r.EndHandle)} w{r.Width:0.###} s{r.StyleId}"));
+            + "#" + string.Join("|", l.Roads.Select(r => $"{r.Id}:{r.Start.Id}({r.Start.Position.x:0.##},{r.Start.Position.y:0.##}){H(r.Start, r.StartHandle)}->{r.End.Id}({r.End.Position.x:0.##},{r.End.Position.y:0.##}){H(r.End, r.EndHandle)} w{r.Width:0.###} s{r.StyleId}"))
+            + "#" + string.Join("|", l.Tracks.Select(t => $"{t.Id}:{t.Name}[{string.Join(",", t.Route)}]@{t.StartLine:0.###}"));
 
         static string H(Node n, Vector2 handle) => $"[{handle.x:0.###},{handle.y:0.###}{(n.HandlesBroken ? " broken" : "")}]";
 

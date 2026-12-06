@@ -151,14 +151,31 @@ namespace Handyman
         }
 
         // Along the curve, sampled.
-        public float Length
+        public float Length => LengthTo(1);
+
+        // Along the curve from Start to t, sampled.
+        public float LengthTo(float t)
         {
-            get
+            float length = 0;
+            for (int i = 1; i <= Samples; i++)
             {
-                float length = 0;
-                for (int i = 1; i <= Samples; i++) length += Vector2.Distance(PointAt((i - 1f) / Samples), PointAt((float)i / Samples));
-                return length;
+                float a = (i - 1f) / Samples, b = (float)i / Samples;
+                if (b >= t) return length + Vector2.Distance(PointAt(a), PointAt(Mathf.Max(a, t)));
+                length += Vector2.Distance(PointAt(a), PointAt(b));
             }
+            return length;
+        }
+
+        // The t `length` metres along the curve from Start, clamped to its ends.
+        public float TAt(float length)
+        {
+            for (int i = 1; i <= Samples; i++)
+            {
+                float a = (i - 1f) / Samples, b = (float)i / Samples, step = Vector2.Distance(PointAt(a), PointAt(b));
+                if (length <= step || i == Samples) return Mathf.Lerp(a, b, step > 0 ? Mathf.Clamp01(length / step) : 0);
+                length -= step;
+            }
+            return 1;
         }
     }
 
@@ -204,6 +221,22 @@ namespace Handyman
         internal Room(string id, string name, Vector2 position) { Id = id; Name = name; Position = position; }
     }
 
+    // A named closed loop of roads, driven in its route's order. When the roads stop forming that loop the track is
+    // open but kept, like a room: no road edit removes a track. See ADR 0003.
+    public sealed class Track
+    {
+        public const int MaxNameLength = 32;
+
+        public string Id { get; }
+        public string Name { get; internal set; }
+        // Road ids in driving order. A split road's halves both take its place; a removed road's id stays, leaving the track open.
+        public IReadOnlyList<string> Route => route;
+        internal readonly List<string> route;
+        // Metres along the route from where its first road is driven from, so splitting that road leaves it in place.
+        public float StartLine { get; internal set; }
+        internal Track(string id, string name, IEnumerable<string> route, float startLine) { Id = id; Name = name; this.route = route.ToList(); StartLine = startLine; }
+    }
+
     // Read-only to game code; changed only through commands on a LayoutHistory.
     public sealed class Layout
     {
@@ -216,6 +249,7 @@ namespace Handyman
         internal readonly List<Road> roads = new();
         internal readonly List<PlacedObject> objects = new();
         internal readonly List<Room> rooms = new();
+        internal readonly List<Track> tracks = new();
         internal int nextId;
 
         public IReadOnlyList<Node> Nodes => nodes;
@@ -223,12 +257,14 @@ namespace Handyman
         public IReadOnlyList<Road> Roads => roads;
         public IReadOnlyList<PlacedObject> Objects => objects;
         public IReadOnlyList<Room> Rooms => rooms;
+        public IReadOnlyList<Track> Tracks => tracks;
 
         public Node GetNode(string id) => nodes.FirstOrDefault(n => n.Id == id) ?? throw new LayoutException($"No node \"{id}\"");
         public Wall GetWall(string id) => walls.FirstOrDefault(w => w.Id == id) ?? throw new LayoutException($"No wall \"{id}\"");
         public Road GetRoad(string id) => roads.FirstOrDefault(r => r.Id == id) ?? throw new LayoutException($"No road \"{id}\"");
         public PlacedObject GetObject(string id) => objects.FirstOrDefault(o => o.Id == id) ?? throw new LayoutException($"No placed object \"{id}\"");
         public Room GetRoom(string id) => rooms.FirstOrDefault(r => r.Id == id) ?? throw new LayoutException($"No room \"{id}\"");
+        public Track GetTrack(string id) => tracks.FirstOrDefault(t => t.Id == id) ?? throw new LayoutException($"No track \"{id}\"");
 
         public Opening GetOpening(string id, out Wall wall)
         {
@@ -305,6 +341,7 @@ namespace Handyman
                 CopyData(r.data, cr.data);
                 c.rooms.Add(cr);
             }
+            foreach (var t in tracks) c.tracks.Add(new Track(t.Id, t.Name, t.route, t.StartLine));
             return c;
         }
 
@@ -358,6 +395,15 @@ namespace Handyman
             var n = AddNode(Vector2.Lerp(ab, bc, t));
             bool straight = r.StartHandle == Vector2.zero && r.EndHandle == Vector2.zero;
             var second = new Road(NewId("road"), n, r.End, r.Width, r.StyleId, straight ? default : bc - n.Position, straight ? default : c - p3);
+            foreach (var track in tracks)
+            {
+                int i = track.route.IndexOf(r.Id);
+                if (i < 0) continue;
+                // Driven End to Start when the road before it in the route meets its End, or the road after it its Start.
+                Road Neighbour(int j) => roads.FirstOrDefault(x => x != r && x.Id == track.route[(j + track.route.Count) % track.route.Count]);
+                bool backward = Neighbour(i - 1)?.Touches(r.End) == true || Neighbour(i + 1)?.Touches(r.Start) == true;
+                track.route.Insert(backward ? i : i + 1, second.Id);
+            }
             if (!straight) { r.StartHandle = a - p0; r.EndHandle = ab - n.Position; }
             r.End = n;
             roads.Add(second);
@@ -438,6 +484,43 @@ namespace Handyman
             if (space.Doors.Count == 0) return "A room's space needs a door";
             if (rooms.FirstOrDefault(r => r.Id != roomId && space.Contains(r.Position)) is { } other) return $"This space is already the room \"{other.Name}\"";
             return null;
+        }
+
+        // Null when a track may have this name, or the reason it may not. Names are unique ignoring case.
+        public string CheckTrackName(string name, string trackId = null)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "A track needs a name";
+            if (name.Length > Track.MaxNameLength) return $"A track's name can be at most {Track.MaxNameLength} characters";
+            if (tracks.Any(t => t.Id != trackId && string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase))) return $"There is already a track named \"{name}\"";
+            return null;
+        }
+
+        // Null when these roads, in driving order, can be a track's route, or the reason they can't: each road meets
+        // the next and the last meets the first, using each road once.
+        public string CheckTrackRoute(IReadOnlyList<string> route)
+        {
+            if (route.FirstOrDefault(id => roads.All(r => r.Id != id)) is { } missing) return $"No road \"{missing}\"";
+            if (route.Distinct().Count() < route.Count) return "A track's route can't use a road twice";
+            return Loop(route) == null ? "A track's roads must form a closed loop, each meeting the next" : null;
+        }
+
+        // The track's roads in driving order, each with whether it's driven from Start to End; null when they no
+        // longer form a closed loop: the track is open.
+        public IReadOnlyList<(Road road, bool forward)> Loop(Track track) => Loop(track.route);
+
+        List<(Road road, bool forward)> Loop(IReadOnlyList<string> route)
+        {
+            var rs = route.Select(id => roads.FirstOrDefault(r => r.Id == id)).ToList();
+            if (rs.Count < 2 || rs.Contains(null) || rs.Distinct().Count() < rs.Count) return null;
+            Node start = rs[1].Touches(rs[0].End) ? rs[0].Start : rs[0].End, at = start;
+            var loop = new List<(Road, bool)>();
+            foreach (var r in rs)
+            {
+                if (r.Start == at) { loop.Add((r, true)); at = r.End; }
+                else if (r.End == at) { loop.Add((r, false)); at = r.Start; }
+                else return null;
+            }
+            return at == start ? loop : null;
         }
 
         // A node joins walls or roads, never both (ADR 0002).

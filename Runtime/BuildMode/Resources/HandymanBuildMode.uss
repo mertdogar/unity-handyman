@@ -91,3 +91,12 @@
 .hm-room-label--open {
     background-color: rgba(190, 60, 60, 0.92);
 }
+
+.hm-track-label {
+    background-color: rgba(40, 90, 170, 0.92);
+    font-size: 14px;
+}
+
+.hm-track-label--open {
+    background-color: rgba(190, 60, 60, 0.92);
+}

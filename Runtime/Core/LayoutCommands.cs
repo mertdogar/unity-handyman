@@ -362,6 +362,80 @@ namespace Handyman
         internal override void Apply(Layout layout) => layout.rooms.Remove(layout.GetRoom(RoomId));
     }
 
+    // Refused unless the name is free and the roads, in driving order, form a closed loop. The start line goes where
+    // the first road is driven from.
+    public sealed class AddTrack : LayoutCommand
+    {
+        public readonly string Name;
+        public readonly IReadOnlyList<string> Route;
+        public string TrackId { get; private set; }
+
+        public AddTrack(string name, IEnumerable<string> route) { Name = name; Route = route?.ToArray() ?? new string[0]; }
+
+        internal override void Apply(Layout layout)
+        {
+            if ((layout.CheckTrackName(Name) ?? layout.CheckTrackRoute(Route)) is { } reason) throw new LayoutException(reason);
+            var t = new Track(layout.NewId("track"), Name, Route, 0);
+            layout.tracks.Add(t);
+            TrackId = t.Id;
+        }
+    }
+
+    public sealed class RenameTrack : LayoutCommand
+    {
+        public readonly string TrackId, Name;
+        public RenameTrack(string trackId, string name) { TrackId = trackId; Name = name; }
+
+        internal override void Apply(Layout layout)
+        {
+            var t = layout.GetTrack(TrackId);
+            if (layout.CheckTrackName(Name, t.Id) is { } reason) throw new LayoutException(reason);
+            t.Name = Name;
+        }
+    }
+
+    // The new route follows AddTrack's rules. The start line stays where it is if the new route runs through it, and
+    // otherwise goes where the first road is driven from.
+    public sealed class RerouteTrack : LayoutCommand
+    {
+        public readonly string TrackId;
+        public readonly IReadOnlyList<string> Route;
+        public RerouteTrack(string trackId, IEnumerable<string> route) { TrackId = trackId; Route = route?.ToArray() ?? new string[0]; }
+
+        internal override void Apply(Layout layout)
+        {
+            var t = layout.GetTrack(TrackId);
+            if (layout.CheckTrackRoute(Route) is { } reason) throw new LayoutException(reason);
+            var start = layout.PointAlong(t, 0);
+            t.route.Clear();
+            t.route.AddRange(Route);
+            t.StartLine = start is { } s && LayoutGeometry.RouteDistance(layout.Loop(t), s.point, 0) is { } d ? d : 0;
+        }
+    }
+
+    // Puts the start line across the track where its route passes nearest the point, which must be on one of its roads.
+    // Refused while the track is open.
+    public sealed class MoveStartLine : LayoutCommand
+    {
+        public readonly string TrackId;
+        public readonly Vector2 Position;
+        public MoveStartLine(string trackId, Vector2 position) { TrackId = trackId; Position = position; }
+
+        internal override void Apply(Layout layout)
+        {
+            var t = layout.GetTrack(TrackId);
+            var loop = layout.Loop(t) ?? throw new LayoutException($"Track \"{t.Name}\" is open: its roads no longer form a loop");
+            t.StartLine = LayoutGeometry.RouteDistance(loop, Position, 0) ?? throw new LayoutException("A start line must be on one of its track's roads");
+        }
+    }
+
+    public sealed class RemoveTrack : LayoutCommand
+    {
+        public readonly string TrackId;
+        public RemoveTrack(string trackId) { TrackId = trackId; }
+        internal override void Apply(Layout layout) => layout.tracks.Remove(layout.GetTrack(TrackId));
+    }
+
     // Sets one of the game's own values on a wall, opening, placed object or room. A null or empty value removes the key.
     public sealed class SetData : LayoutCommand
     {

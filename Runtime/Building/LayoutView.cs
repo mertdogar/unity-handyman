@@ -30,6 +30,7 @@ namespace Handyman
         readonly Dictionary<string, BuiltWall> walls = new();
         readonly Dictionary<string, BuiltRoad> roads = new();
         readonly Dictionary<string, BuiltRoad> junctions = new();
+        readonly Dictionary<string, BuiltRoad> tracks = new();
         readonly Dictionary<string, GameObject> openings = new();
         readonly Dictionary<string, BuiltObject> objects = new();
         readonly Dictionary<string, Door> doors = new();
@@ -69,9 +70,9 @@ namespace Handyman
         // After every sync, once the scene matches the layout.
         public event Action Rebuilt;
         public event Action<string, DoorState> DoorStateChanged;
-        // A wall, opening, road, junction or placed object was just built. Attach your own components here.
+        // A wall, opening, road, junction, track or placed object was just built. Attach your own components here.
         public event Action<LayoutElement> Spawned;
-        // A wall, opening, road, junction or placed object is about to be destroyed.
+        // A wall, opening, road, junction, track or placed object is about to be destroyed.
         public event Action<LayoutElement> Despawning;
 
         public WallStyle DefaultStyle { get => defaultStyle; set { defaultStyle = value; Rebuild(); } }
@@ -122,13 +123,14 @@ namespace Handyman
             return roadStyles.FirstOrDefault(s => s && s.id == r.StyleId) ?? throw new LayoutException($"Road \"{r.Id}\" uses unknown road style \"{r.StyleId}\"");
         }
 
-        // The GameObject currently showing a wall, opening, road, junction (by its node's id) or placed object, or null.
+        // The GameObject currently showing a wall, opening, road, junction (by its node's id), track or placed object, or null.
         public GameObject GetInstance(string id)
         {
             _ = History;
             if (walls.TryGetValue(id, out var w)) return w.go;
             if (roads.TryGetValue(id, out var r)) return r.go;
             if (junctions.TryGetValue(id, out var j)) return j.go;
+            if (tracks.TryGetValue(id, out var t)) return t.go;
             if (openings.TryGetValue(id, out var o)) return o;
             return objects.TryGetValue(id, out var p) ? p.go : null;
         }
@@ -215,7 +217,7 @@ namespace Handyman
         {
             if (history != null) history.Changed -= Sync;
             foreach (var w in walls.Values) foreach (var m in w.meshes) Kill(m);
-            foreach (var r in roads.Values.Concat(junctions.Values)) foreach (var m in r.meshes) Kill(m);
+            foreach (var r in roads.Values.Concat(junctions.Values).Concat(tracks.Values)) foreach (var m in r.meshes) Kill(m);
         }
 
         // Rebuilds everything from scratch, e.g. after changing a style's materials.
@@ -231,6 +233,7 @@ namespace Handyman
             foreach (var id in walls.Keys.ToList()) RemoveWall(id);
             foreach (var id in roads.Keys.ToList()) RemoveRoad(roads, id);
             foreach (var id in junctions.Keys.ToList()) RemoveRoad(junctions, id);
+            foreach (var id in tracks.Keys.ToList()) RemoveRoad(tracks, id);
             foreach (var id in objects.Keys.ToList()) RemoveObject(id);
         }
 
@@ -295,6 +298,22 @@ namespace Handyman
                 junctions[n.Id] = BuildJunction(n, outline, style, signature);
             }
             foreach (var id in junctions.Keys.Where(id => !liveJunctions.Contains(id)).ToList()) RemoveRoad(junctions, id);
+
+            var liveTracks = new HashSet<string>();
+            foreach (var t in layout.Tracks)
+            {
+                if (layout.PointAlong(t, 0) is not { } start || layout.PointAlong(t, ArrowAhead) is not { } ahead) continue;
+                liveTracks.Add(t.Id);
+                var style = roadStyleOf[start.road.Id];
+                var signature = Signature(start.point.x, start.point.y, start.forward.x, start.forward.y, start.road.Width, ahead.point.x, ahead.point.y, ahead.forward.x, ahead.forward.y, ahead.road.Width) + "|" + Hash(style);
+                if (tracks.TryGetValue(t.Id, out var b))
+                {
+                    if (b.signature == signature) continue;
+                    RemoveRoad(tracks, t.Id);
+                }
+                tracks[t.Id] = BuildTrack(t, start, ahead, style, signature);
+            }
+            foreach (var id in tracks.Keys.Where(id => !liveTracks.Contains(id)).ToList()) RemoveRoad(tracks, id);
 
             foreach (var o in layout.Objects)
             {
@@ -483,6 +502,27 @@ namespace Handyman
             Render(t.gameObject, mesh, n.Id, b.meshes, Mat(style ? style.surface : null));
             AddSurfaceCollider(t.gameObject, mesh, n.Id, b.meshes, style);
             Spawned?.Invoke(t.GetComponent<LayoutElement>());
+            return b;
+        }
+
+        const float StartLineDepth = 0.6f, ArrowAhead = 3, ArrowLength = 1.6f;
+
+        // A closed track's start line across its road and an arrow just past it in its direction of travel, painted
+        // with its road's markings, without a collider. An open track shows nothing.
+        BuiltRoad BuildTrack(Track t, (Road road, Vector2 point, Vector2 forward) start, (Road road, Vector2 point, Vector2 forward) ahead, RoadStyle style, string signature)
+        {
+            var b = new BuiltRoad { signature = signature };
+            var go = Child(built, t.Id, LayoutElementKind.Track).gameObject;
+            b.go = go;
+            float y = RoadTop + 2 * Paint;
+            Vector3 V(Vector2 p) => new(p.x, y, p.y);
+            var mesh = new BoxMesh();
+            Vector2 across = Vector2.Perpendicular(start.forward) * start.road.Width / 2, along = start.forward * StartLineDepth / 2;
+            mesh.Strip(new[] { V(start.point - across - along), V(start.point - across + along) }, new[] { V(start.point + across - along), V(start.point + across + along) });
+            Vector2 side = Vector2.Perpendicular(ahead.forward) * Mathf.Min(ahead.road.Width / 4, 1), f = ahead.forward * ArrowLength / 2;
+            mesh.Fan(V(ahead.point), new[] { V(ahead.point + f), V(ahead.point - f + side), V(ahead.point - f - side) });
+            Render(go, mesh, t.Id, b.meshes, Mat(style ? style.markings : null));
+            Spawned?.Invoke(go.GetComponent<LayoutElement>());
             return b;
         }
 

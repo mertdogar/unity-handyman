@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -82,6 +83,46 @@ namespace Handyman.Tests
             controller.DeleteSelection();
             Assert.IsEmpty(H.Layout.Roads);
             Assert.IsTrue(controller.Selection.IsNone);
+        }
+
+        [Test]
+        public void TheTrackToolPicksARouteInDrivingOrderNamesItAndMovesItsStartLine()
+        {
+            var corners = new Vector2[] { new(20, 0), new(40, 0), new(40, 20), new(20, 20) };
+            var roads = Enumerable.Range(0, 4).Select(i => H.Execute(new AddRoad(corners[i], corners[(i + 1) % 4], 6)).RoadId).ToArray();
+            controller.SetTool(BuildTool.Track);
+            void Click(float x, float y) => controller.TrackTool(new Vector2(x, y), down: true, overUI: false);
+
+            Click(30, 1); Click(41, 10); Click(30, 21); Click(30, 21);
+            CollectionAssert.AreEqual(roads.Take(2), controller.PendingRoute, "clicking the last road again drops it");
+            Assert.IsFalse(controller.CreateTrack("Oval"));
+            StringAssert.Contains("loop", controller.Message);
+            Click(30, 21); Click(19, 10);
+            Assert.IsTrue(controller.CreateTrack("Oval"));
+            var id = H.Layout.Tracks.Single().Id;
+            CollectionAssert.AreEqual(roads, H.Layout.GetTrack(id).Route);
+            Assert.AreEqual(new Selection(SelectionKind.Track, id), controller.Selection);
+            Assert.IsEmpty(controller.PendingRoute);
+
+            Click(40, 5);
+            Assert.AreEqual(25, H.Layout.GetTrack(id).StartLine, 1e-3f);
+            Assert.IsTrue(controller.RenameSelectedTrack("Ring"));
+            Assert.AreEqual("Ring", H.Layout.GetTrack(id).Name);
+
+            controller.Select(Selection.None);
+            Click(40.5f, 5.5f);
+            Assert.AreEqual(new Selection(SelectionKind.Track, id), controller.Selection, "clicking near its start line selects it");
+            controller.DeleteSelection();
+            Assert.IsEmpty(H.Layout.Tracks);
+            Assert.AreEqual(4, H.Layout.Roads.Count);
+        }
+
+        [Test]
+        public void TheTrackToolCanBeTurnedOff()
+        {
+            controller.tracks = false;
+            controller.SetTool(BuildTool.Track);
+            Assert.AreNotEqual(BuildTool.Track, controller.Tool);
         }
 
         [Test]

@@ -112,6 +112,47 @@ namespace Handyman
             return outline;
         }
 
+        // A track's lap: the length of its route's roads; null when the track is open.
+        public static float? LapLength(this Layout layout, Track track) => layout.Loop(track)?.Sum(l => l.road.Length);
+
+        // How far the point on the track nearest `point` is from its start line, in its direction of travel, from 0 up to
+        // the lap length; null when the track is open or the point is more than `margin` beyond the edge of its roads.
+        public static float? DistanceAlong(this Layout layout, Track track, Vector2 point, float margin = 0) =>
+            layout.Loop(track) is { } loop && RouteDistance(loop, point, margin) is { } s ? Mathf.Repeat(s - track.StartLine, loop.Sum(l => l.road.Length)) : null;
+
+        // Metres along the route from where its first road is driven from to the point on it nearest `point`, or null.
+        internal static float? RouteDistance(IReadOnlyList<(Road road, bool forward)> loop, Vector2 point, float margin)
+        {
+            float? best = null;
+            float bestD = float.MaxValue, before = 0;
+            foreach (var (r, forward) in loop)
+            {
+                float t = r.Nearest(point), d = Vector2.Distance(point, r.PointAt(t)), length = r.Length;
+                if (d <= r.Width / 2 + margin && d < bestD) { bestD = d; best = before + (forward ? r.LengthTo(t) : length - r.LengthTo(t)); }
+                before += length;
+            }
+            return best;
+        }
+
+        // The road, point and direction of travel `distance` metres along the track from its start line, wrapping at the
+        // lap length; null when the track is open.
+        public static (Road road, Vector2 point, Vector2 forward)? PointAlong(this Layout layout, Track track, float distance)
+        {
+            var loop = layout.Loop(track);
+            if (loop == null) return null;
+            float s = Mathf.Repeat(track.StartLine + distance, loop.Sum(l => l.road.Length));
+            for (int i = 0; i < loop.Count; i++)
+            {
+                var (r, forward) = loop[i];
+                float length = r.Length;
+                if (s > length && i < loop.Count - 1) { s -= length; continue; }
+                float t = r.TAt(forward ? s : length - s);
+                var dir = r.TangentAt(t).normalized;
+                return (r, r.PointAt(t), forward ? dir : -dir);
+            }
+            return null;
+        }
+
         public static bool Fits(Wall wall, OpeningKind kind, OpeningShape s, string ignoreId = null)
         {
             float bottom = kind == OpeningKind.Door ? 0 : s.Sill;
