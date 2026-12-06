@@ -149,7 +149,7 @@ Loading checks every reference and rule and throws `LayoutException` rather than
 
 ## 10. Lay a road and drive on it
 
-> The **Race Track** sample has all of this built: curved roads with junctions, a named track and a car to get in. Import it from the Package Manager and press Play.
+> The **Race Track** sample has all of this built: curved roads with junctions, a named track and a kart to get in. Import it from the Package Manager and press Play.
 
 A road style is the look, width and grip of roads.
 

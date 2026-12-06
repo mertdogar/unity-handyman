@@ -13,10 +13,10 @@ MonoBehaviour:
   m_Name: Catalog
   m_EditorClassIdentifier: Handyman.Building::Handyman.Catalog
   placeables:
-  - id: race-car
-    displayName: Race car
+  - id: kart
+    displayName: Kart
     category: Vehicles
-    prefab: {fileID: 1267742833102501351, guid: 96840fb0850b4464488346462dfa5ab9, type: 3}
-    size: {x: 1.9, y: 1.5, z: 4.3}
+    prefab: {fileID: 7287476688704448302, guid: 1b3056cd1f5534f11a5e6bcfee14c64a, type: 3}
+    size: {x: 0.95, y: 0.9, z: 1.5}
     againstWall: 0
     thumbnail: {fileID: 0}

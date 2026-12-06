@@ -4,7 +4,8 @@ using UnityEngine.InputSystem;
 namespace Handyman.Samples.RaceTrack
 {
     // The game's side of the integration: loads the starter track and hands control between Build mode, walking and
-    // driving. E gets in the nearest car within reach and out again; entering Build mode gets out first.
+    // driving. E gets in the nearest vehicle within reach, sitting the walker in its seat, and out again; entering
+    // Build mode gets out first.
     public sealed class RaceTrackDemo : MonoBehaviour
     {
         public BuildModeController builder;
@@ -55,7 +56,8 @@ namespace Handyman.Samples.RaceTrack
             }
             if (!Driving) return;
             Driving.enabled = true;
-            walker.gameObject.SetActive(false);
+            var seat = Driving.transform.Find("Seat");
+            walker.Sit(seat ? seat : Driving.transform);
             followCamera.target = Driving.transform;
             followCamera.chase = true;
         }
@@ -64,8 +66,7 @@ namespace Handyman.Samples.RaceTrack
         {
             if (!Driving) return;
             Driving.enabled = false;
-            walker.transform.position = Driving.transform.position - Driving.transform.right * 2.5f + Vector3.up;
-            walker.gameObject.SetActive(true);
+            walker.Stand(Driving.transform.position - Driving.transform.right * 1.5f + Vector3.up * 0.5f);
             followCamera.target = walker.transform;
             followCamera.chase = false;
             Driving = null;

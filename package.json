@@ -34,7 +34,7 @@
     },
     {
       "displayName": "Race Track",
-      "description": "Curved roads with junctions, a named track and a parked car to get in and drive with a chase camera, a URP road style, and a walking character. Requires URP.",
+      "description": "Curved roads with junctions, a named track and a parked kart to get in and drive with a chase camera, a URP road style, and a walking character. Requires URP.",
       "path": "Samples~/RaceTrack"
     }
   ]

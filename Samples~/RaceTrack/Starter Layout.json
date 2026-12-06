@@ -255,7 +255,7 @@
     "objects": [
         {
             "id": "object-25",
-            "placeable": "race-car",
+            "placeable": "kart",
             "x": 2.0,
             "y": -14.0,
             "elevation": 0.0,
