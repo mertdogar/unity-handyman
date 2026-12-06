@@ -128,7 +128,7 @@ namespace Handyman.Tests
             var id = h.Execute(new AddRoom("Kitchen", Inside)).RoomId;
             h.Execute(new SetData(id, "music", "jazz"));
             var json = LayoutJson.ToJson(h.Layout);
-            StringAssert.Contains("\"version\": 4", json);
+            StringAssert.Contains("\"version\": 5", json);
             var room = LayoutJson.FromJson(json).GetRoom(id);
             Assert.AreEqual("Kitchen", room.Name);
             Assert.AreEqual(Inside, room.Position);
@@ -138,7 +138,7 @@ namespace Handyman.Tests
         [Test]
         public void LayoutsWithoutRoomsStillLoad()
         {
-            var json = LayoutJson.ToJson(h.Layout).Replace("\"version\": 4", "\"version\": 3");
+            var json = LayoutJson.ToJson(h.Layout).Replace("\"version\": 5", "\"version\": 3");
             json = System.Text.RegularExpressions.Regex.Replace(json, ",\\s*\"rooms\": \\[\\s*\\]", "");
             StringAssert.DoesNotContain("rooms", json);
             var loaded = LayoutJson.FromJson(json);

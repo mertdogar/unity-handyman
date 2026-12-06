@@ -8,16 +8,17 @@ namespace Handyman
     // Versioned JSON for layouts. Positions are metres on the floor plane: x, and y for the scene's Z axis.
     // Loading checks every reference and rule and throws LayoutException instead of repairing anything.
     // Version 2 added a placed object's elevation and per-axis scale, version 3 the game's own data on walls,
-    // openings and placed objects, version 4 rooms. Older files still load.
+    // openings and placed objects, version 4 rooms, version 5 roads. Older files still load.
     public static class LayoutJson
     {
-        public const int Version = 4;
+        public const int Version = 5;
 
-        [Serializable] class Doc { public int version; public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<ObjectDto> objects = new(); public List<RoomDto> rooms = new(); }
+        [Serializable] class Doc { public int version; public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<RoadDto> roads = new(); public List<ObjectDto> objects = new(); public List<RoomDto> rooms = new(); }
         [Serializable] class DocV1 { public int nextId; public List<NodeDto> nodes = new(); public List<WallDto> walls = new(); public List<ObjectDtoV1> objects = new(); }
         [Serializable] class ObjectDtoV1 { public string id, placeable; public float x, y, rotation, scale; }
         [Serializable] class NodeDto { public string id; public float x, y; }
         [Serializable] class WallDto { public string id, start, end, style; public float thickness, height; public List<OpeningDto> openings = new(); public List<DataDto> data = new(); }
+        [Serializable] class RoadDto { public string id, start, end, style; public float width; }
         [Serializable] class OpeningDto { public string id, kind; public float offset, width, height, sill; public bool hingeAtEnd, swingFlipped; public List<DataDto> data = new(); }
         [Serializable] class ObjectDto { public string id, placeable; public float x, y, elevation, rotation; public Vector3 scale; public List<DataDto> data = new(); }
         [Serializable] class RoomDto { public string id, name; public float x, y; public List<DataDto> data = new(); }
@@ -54,6 +55,7 @@ namespace Handyman
                         hingeAtEnd = o.Shape.HingeAtEnd, swingFlipped = o.Shape.SwingFlipped, data = Data(o.Data),
                     }).ToList(),
                 }).ToList(),
+                roads = layout.Roads.Select(r => new RoadDto { id = r.Id, start = r.Start.Id, end = r.End.Id, style = r.StyleId ?? "", width = r.Width }).ToList(),
                 objects = layout.Objects.Select(o => new ObjectDto { id = o.Id, placeable = o.PlaceableId, x = o.Position.x, y = o.Position.y, elevation = o.Elevation, rotation = o.Rotation, scale = o.Scale, data = Data(o.Data) }).ToList(),
                 rooms = layout.Rooms.Select(r => new RoomDto { id = r.Id, name = r.Name, x = r.Position.x, y = r.Position.y, data = Data(r.Data) }).ToList(),
             };
@@ -96,12 +98,12 @@ namespace Handyman
                 nodes[n.id] = node;
                 layout.nodes.Add(node);
             }
-            Node Ref(string id, string wall) => id != null && nodes.TryGetValue(id, out var n) ? n : throw new LayoutException($"Wall \"{wall}\" refers to missing node \"{id}\"");
+            Node Ref(string id, string owner) => id != null && nodes.TryGetValue(id, out var n) ? n : throw new LayoutException($"{owner} refers to missing node \"{id}\"");
 
             foreach (var w in doc.walls)
             {
                 Claim(w.id, "wall");
-                var wall = new Wall(w.id, Ref(w.start, w.id), Ref(w.end, w.id), w.thickness, w.height, string.IsNullOrEmpty(w.style) ? null : w.style);
+                var wall = new Wall(w.id, Ref(w.start, $"Wall \"{w.id}\""), Ref(w.end, $"Wall \"{w.id}\""), w.thickness, w.height, string.IsNullOrEmpty(w.style) ? null : w.style);
                 if (wall.Start == wall.End) throw new LayoutException($"Wall \"{w.id}\" starts and ends at the same node");
                 foreach (var o in w.openings)
                 {
@@ -121,6 +123,14 @@ namespace Handyman
                 }
                 ReadData(w.data, wall.data, w.id);
                 layout.walls.Add(wall);
+            }
+
+            foreach (var r in doc.roads ?? new List<RoadDto>())
+            {
+                Claim(r.id, "road");
+                var road = new Road(r.id, Ref(r.start, $"Road \"{r.id}\""), Ref(r.end, $"Road \"{r.id}\""), r.width, string.IsNullOrEmpty(r.style) ? null : r.style);
+                if (road.Start == road.End) throw new LayoutException($"Road \"{r.id}\" starts and ends at the same node");
+                layout.roads.Add(road);
             }
 
             foreach (var o in doc.objects)
@@ -144,12 +154,18 @@ namespace Handyman
                 layout.rooms.Add(room);
             }
 
-            if (layout.nodes.Any(n => !layout.WallsAt(n).Any())) throw new LayoutException("A node has no walls");
+            if (layout.nodes.Any(n => !layout.WallsAt(n).Any() && !layout.RoadsAt(n).Any())) throw new LayoutException("A node has no walls or roads");
+            foreach (var n in layout.nodes) layout.ValidateNode(n);
             var pairs = new HashSet<(Node, Node)>();
             foreach (var w in layout.walls)
                 if (!pairs.Add(string.CompareOrdinal(w.Start.Id, w.End.Id) < 0 ? (w.Start, w.End) : (w.End, w.Start)))
                     throw new LayoutException($"Wall \"{w.Id}\" duplicates another wall between the same nodes");
+            pairs.Clear();
+            foreach (var r in layout.roads)
+                if (!pairs.Add(string.CompareOrdinal(r.Start.Id, r.End.Id) < 0 ? (r.Start, r.End) : (r.End, r.Start)))
+                    throw new LayoutException($"Road \"{r.Id}\" duplicates another road between the same nodes");
             layout.Validate(layout.walls);
+            layout.ValidateRoads(layout.roads);
 
             layout.nextId = Math.Max(doc.nextId, ids.Select(SuffixNumber).DefaultIfEmpty(0).Max());
             return layout;

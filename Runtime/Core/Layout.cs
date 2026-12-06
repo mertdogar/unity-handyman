@@ -64,6 +64,25 @@ namespace Handyman
         public bool Touches(Node n) => Start == n || End == n;
     }
 
+    // A flat strip between two nodes that join only roads. See ADR 0002.
+    public sealed class Road
+    {
+        public string Id { get; }
+        public Node Start { get; internal set; }
+        public Node End { get; internal set; }
+        public float Width { get; internal set; }
+        public string StyleId { get; internal set; }
+
+        internal Road(string id, Node start, Node end, float width, string styleId)
+        {
+            Id = id; Start = start; End = end; Width = width; StyleId = styleId;
+        }
+
+        public float Length => Vector2.Distance(Start.Position, End.Position);
+        public Vector2 Direction => (End.Position - Start.Position).normalized;
+        public bool Touches(Node n) => Start == n || End == n;
+    }
+
     public sealed class PlacedObject
     {
         public string Id { get; }
@@ -111,20 +130,24 @@ namespace Handyman
     {
         public const float Epsilon = 1e-3f;
         public const float MinWallLength = 0.05f;
+        public const float MinRoadLength = 0.05f;
 
         internal readonly List<Node> nodes = new();
         internal readonly List<Wall> walls = new();
+        internal readonly List<Road> roads = new();
         internal readonly List<PlacedObject> objects = new();
         internal readonly List<Room> rooms = new();
         internal int nextId;
 
         public IReadOnlyList<Node> Nodes => nodes;
         public IReadOnlyList<Wall> Walls => walls;
+        public IReadOnlyList<Road> Roads => roads;
         public IReadOnlyList<PlacedObject> Objects => objects;
         public IReadOnlyList<Room> Rooms => rooms;
 
         public Node GetNode(string id) => nodes.FirstOrDefault(n => n.Id == id) ?? throw new LayoutException($"No node \"{id}\"");
         public Wall GetWall(string id) => walls.FirstOrDefault(w => w.Id == id) ?? throw new LayoutException($"No wall \"{id}\"");
+        public Road GetRoad(string id) => roads.FirstOrDefault(r => r.Id == id) ?? throw new LayoutException($"No road \"{id}\"");
         public PlacedObject GetObject(string id) => objects.FirstOrDefault(o => o.Id == id) ?? throw new LayoutException($"No placed object \"{id}\"");
         public Room GetRoom(string id) => rooms.FirstOrDefault(r => r.Id == id) ?? throw new LayoutException($"No room \"{id}\"");
 
@@ -137,6 +160,7 @@ namespace Handyman
         }
 
         public IEnumerable<Wall> WallsAt(Node n) => walls.Where(w => w.Touches(n));
+        public IEnumerable<Road> RoadsAt(Node n) => roads.Where(r => r.Touches(n));
 
         public Node FindNode(Vector2 p, float radius, Node exclude = null) =>
             nodes.Where(n => n != exclude && Vector2.Distance(n.Position, p) <= radius)
@@ -173,6 +197,7 @@ namespace Handyman
                 }
                 c.walls.Add(cw);
             }
+            foreach (var r in roads) c.roads.Add(new Road(r.Id, map[r.Start], map[r.End], r.Width, r.StyleId));
             foreach (var o in objects)
             {
                 var co = new PlacedObject(o.Id, o.PlaceableId, o.Position, o.Elevation, o.Rotation, o.Scale);
@@ -252,16 +277,30 @@ namespace Handyman
             return wall;
         }
 
+        internal Road AddRoad(Node a, Node b, float width, string styleId)
+        {
+            if (a == b) throw new LayoutException("A road needs two different ends");
+            if (roads.Any(r => (r.Start == a && r.End == b) || (r.Start == b && r.End == a)))
+                throw new LayoutException("A road already joins these nodes");
+            var road = new Road(NewId("road"), a, b, width, styleId);
+            roads.Add(road);
+            return road;
+        }
+
         internal void MergeNode(Node from, Node into)
         {
             foreach (var w in walls) { if (w.Start == from) w.Start = into; if (w.End == from) w.End = into; }
+            foreach (var r in roads) { if (r.Start == from) r.Start = into; if (r.End == from) r.End = into; }
             walls.RemoveAll(w => w.Start == w.End);
+            roads.RemoveAll(r => r.Start == r.End);
             var seen = new HashSet<(Node, Node)>();
             walls.RemoveAll(w => !seen.Add(string.CompareOrdinal(w.Start.Id, w.End.Id) < 0 ? (w.Start, w.End) : (w.End, w.Start)));
+            seen.Clear();
+            roads.RemoveAll(r => !seen.Add(string.CompareOrdinal(r.Start.Id, r.End.Id) < 0 ? (r.Start, r.End) : (r.End, r.Start)));
             Prune();
         }
 
-        internal void Prune() => nodes.RemoveAll(n => !walls.Any(w => w.Touches(n)));
+        internal void Prune() => nodes.RemoveAll(n => !walls.Any(w => w.Touches(n)) && !roads.Any(r => r.Touches(n)));
 
         // Null when a room may have this name, or the reason it may not. Names are unique ignoring case.
         public string CheckRoomName(string name, string roomId = null)
@@ -281,6 +320,21 @@ namespace Handyman
             if (space.Doors.Count == 0) return "A room's space needs a door";
             if (rooms.FirstOrDefault(r => r.Id != roomId && space.Contains(r.Position)) is { } other) return $"This space is already the room \"{other.Name}\"";
             return null;
+        }
+
+        // A node joins walls or roads, never both (ADR 0002).
+        internal void ValidateNode(Node n)
+        {
+            if (WallsAt(n).Any() && RoadsAt(n).Any()) throw new LayoutException($"Node \"{n.Id}\" can't join both walls and roads");
+        }
+
+        internal void ValidateRoads(IEnumerable<Road> changed)
+        {
+            foreach (var r in changed)
+            {
+                if (r.Length < MinRoadLength) throw new LayoutException($"Road \"{r.Id}\" would be shorter than {MinRoadLength} m");
+                if (r.Width <= 0) throw new LayoutException($"Road \"{r.Id}\" needs a positive width");
+            }
         }
 
         internal void Validate(IEnumerable<Wall> changed)
