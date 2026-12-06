@@ -114,15 +114,15 @@ Commands create ids from a counter in the layout (`wall-3`, `door-4`, `object-12
 - **Windows** are glass and a sill (or your window model), with a collider that always blocks.
 - **Doors** are a leaf on a hinge (or your models). Each door has a trigger collider for picking and a blocking collider that turns off only once the door is fully open.
 - **Roads** become one flat mesh each that follows the curve (surface, dashed centre line and an edge strip each side, all within the road's width), with a mesh collider on the surface. A road is rebuilt only when its ends, handles, width or style change. Where roads meet at an angle they simply overlap or leave a wedge for now; junction surfaces are still to come.
-- **Placed objects** are your prefabs. Moving, turning, scaling or raising one only updates its transform, so components and state on it survive.
+- **Placed objects** are your prefabs. Moving, turning, scaling or raising one only updates its transform, so components and state on it survive. An edit moves only the objects whose placement it changed, so something your game or physics moved stays where it is until its own placement changes or `ResetObjects()` puts every object back where the layout has it, with its rigidbodies stopped.
 
 Every built GameObject has a `LayoutElement` with its kind and id, so a raycast can tell what it hit. `Spawned` and `Despawning` report elements as they're built and destroyed, and `Rebuilt` fires once the scene matches.
 
-Door state (open, closed, swinging) belongs to the view, not the layout. It isn't saved or undone, and it survives unrelated edits.
+Door state (open, closed, swinging) belongs to the view, not the layout. It isn't saved or undone, and it survives unrelated edits. So does where a vehicle has been driven (see [Vehicles in a layout](#vehicles-in-a-layout)).
 
 ## Build mode and Walk mode
 
-**Build mode** is when the player edits the layout. **Walk mode** is when they move through it as a character. `BuildModeController` switches between them (Tab by default) and raises `Entered` and `Exited`. It never touches your player or camera, so you decide what changes.
+**Build mode** is when the player edits the layout. **Walk mode** is when they move through it as a character. `BuildModeController` switches between them (Tab by default) and raises `Entered` and `Exited`. It never touches your player or camera, so you decide what changes. Entering Build mode calls `view.ResetObjects()`, so every vehicle, and anything else physics moved, is back where it's placed.
 
 In Build mode the controller reads input through Input System actions and turns it into commands:
 
@@ -155,6 +155,14 @@ flowchart LR
 - **Assists are tunable**: steering narrows with speed (**Steer At Top Speed**), and **Stability** damps spin while the vehicle slides sideways. Set Steer At Top Speed to 1 and Stability to 0 for raw handling.
 
 A **driver** is whoever sets `vehicle.Input`: throttle, brake, steer and handbrake. `PlayerDriver` fills it from Input System actions; AI or network code sets it the same way. Keep the body's centre of mass low (the Rigidbody's **Center of Mass**) so it corners without rolling over. Vehicles are single-player for now.
+
+### Vehicles in a layout
+
+A **vehicle** in a layout is a placeable whose prefab carries the `Vehicle`. Its placed object is where it is **parked**: it's placed, moved and removed in Build mode like any placeable, and that's what is saved and undone. Author the prefab with its origin on the floor and its wheels at their resting height, like any placeable.
+
+Driving is view state, like a door's swing. It moves the vehicle's GameObject, never its placed object, so it isn't saved or undone, and edits to other things leave a driven vehicle where it is. Entering Build mode puts every vehicle back where it's parked and stops it: `ResetObjects()` resets every placed object's transform and Rigidbody, so neither Building nor Build mode needs to know about `Vehicle`. Turn your driver off in `Entered` too (disabling `PlayerDriver` clears its input), or it drives the vehicle off again.
+
+Each **road style** sets the grip on its roads through its **Physics Material**, assigned to every road collider. Give your ground a different material and a vehicle feels the road under each wheel.
 
 ## Words used here
 

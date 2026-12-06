@@ -10,7 +10,7 @@ namespace Handyman
     public enum DoorState { Closed, Opening, Open, Closing }
 
     // Shows a layout in the scene and keeps it in sync. Each edit rebuilds only the walls whose shape changed
-    // (an edited wall, or one whose junction moved) and the roads that changed, and moves placed objects in place, so their GameObjects and
+    // (an edited wall, or one whose junction moved) and the roads that changed, and moves only the placed objects it moved, in place, so their GameObjects and
     // any state on them survive. Layout coordinates are this transform's local XZ plane.
     [DisallowMultipleComponent]
     public sealed class LayoutView : MonoBehaviour
@@ -53,6 +53,7 @@ namespace Handyman
         {
             public GameObject go;
             public string placeableId;
+            public (Vector2, float, float, Vector3) pose;
         }
 
         sealed class Door
@@ -277,7 +278,10 @@ namespace Handyman
             foreach (var o in layout.Objects)
             {
                 var p = placeableOf[o.Id];
-                if (objects.TryGetValue(o.Id, out var b) && b.placeableId == o.PlaceableId) Pose(b.go, o, p);
+                if (objects.TryGetValue(o.Id, out var b) && b.placeableId == o.PlaceableId)
+                {
+                    if (b.pose != PoseOf(o)) Pose(b, o, p);
+                }
                 else
                 {
                     if (b != null) RemoveObject(o.Id);
@@ -454,7 +458,9 @@ namespace Handyman
             Strip(surface, 0, length, -r.Width / 2, r.Width / 2, RoadTop, 0);
             var collision = surface.ToMesh(r.Id + " Collider");
             b.meshes.Add(collision);
-            t.gameObject.AddComponent<MeshCollider>().sharedMesh = collision;
+            var collider = t.gameObject.AddComponent<MeshCollider>();
+            collider.sharedMesh = collision;
+            collider.sharedMaterial = style ? style.physicsMaterial : null;
 
             Spawned?.Invoke(t.GetComponent<LayoutElement>());
             return b;
@@ -479,7 +485,8 @@ namespace Handyman
         {
             var go = Instantiate(p.prefab, built, false);
             go.name = o.Id;
-            Pose(go, o, p);
+            var b = new BuiltObject { go = go, placeableId = o.PlaceableId };
+            Pose(b, o, p);
             var el = go.AddComponent<LayoutElement>();
             el.Kind = LayoutElementKind.PlacedObject;
             el.Id = o.Id;
@@ -491,14 +498,29 @@ namespace Handyman
                 AddBox(go, Vector3.Scale(new Vector3(0, p.size.y / 2, 0), unscale), Vector3.Scale(p.size, unscale));
             }
             Spawned?.Invoke(el);
-            return new BuiltObject { go = go, placeableId = o.PlaceableId };
+            return b;
         }
 
-        static void Pose(GameObject go, PlacedObject o, Placeable p)
+        static (Vector2, float, float, Vector3) PoseOf(PlacedObject o) => (o.Position, o.Elevation, o.Rotation, o.Scale);
+
+        // Puts it where the layout has it, at rest.
+        static void Pose(BuiltObject b, PlacedObject o, Placeable p)
         {
-            go.transform.localPosition = new Vector3(o.Position.x, o.Elevation, o.Position.y);
-            go.transform.localRotation = Quaternion.Euler(0, o.Rotation, 0);
-            go.transform.localScale = Vector3.Scale(p.prefab.transform.localScale, o.Scale);
+            var t = b.go.transform;
+            t.localPosition = new Vector3(o.Position.x, o.Elevation, o.Position.y);
+            t.localRotation = Quaternion.Euler(0, o.Rotation, 0);
+            t.localScale = Vector3.Scale(p.prefab.transform.localScale, o.Scale);
+            foreach (var body in b.go.GetComponentsInChildren<Rigidbody>())
+                if (!body.isKinematic) body.linearVelocity = body.angularVelocity = Vector3.zero;
+            b.pose = PoseOf(o);
+        }
+
+        // Puts every placed object back where the layout has it and stops its rigidbodies, undoing whatever driving
+        // or physics moved it. Build mode calls it on entering.
+        public void ResetObjects()
+        {
+            if (history == null) return;
+            foreach (var o in Layout.Objects) Pose(objects[o.Id], o, PlaceableFor(o));
         }
 
         void RemoveObject(string id)

@@ -155,6 +155,7 @@ namespace Handyman
         public void Enter()
         {
             Active = true;
+            view.ResetObjects();
             if (buildCamera)
             {
                 buildCamera.enabled = true;
