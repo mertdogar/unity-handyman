@@ -1,0 +1,168 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Handyman.Tests
+{
+    public class VehicleTests
+    {
+        readonly List<Object> made = new();
+
+        [SetUp]
+        public void SetUp() => Time.captureDeltaTime = Time.fixedDeltaTime;
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.captureDeltaTime = 0;
+            foreach (var o in made) Object.Destroy(o);
+            made.Clear();
+        }
+
+        GameObject Ground(Vector3 centre, Vector3 size, float friction = -1)
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            g.transform.position = centre - Vector3.up * size.y / 2;
+            g.transform.localScale = size;
+            if (friction >= 0)
+            {
+                var m = new PhysicsMaterial { dynamicFriction = friction, staticFriction = friction };
+                g.GetComponent<Collider>().sharedMaterial = m;
+                made.Add(m);
+            }
+            made.Add(g);
+            return g;
+        }
+
+        Vehicle Car(Vector3 position)
+        {
+            var go = new GameObject("Car");
+            go.SetActive(false);
+            go.transform.position = position;
+            var box = go.AddComponent<BoxCollider>();
+            box.center = new Vector3(0, 0.25f, 0);
+            box.size = new Vector3(1.8f, 0.6f, 4.2f);
+            go.AddComponent<Rigidbody>().mass = 1200;
+            foreach (var x in new[] { -0.8f, 0.8f })
+            foreach (var z in new[] { -1.4f, 1.4f })
+            {
+                var w = new GameObject("Wheel").AddComponent<VehicleWheel>();
+                w.transform.SetParent(go.transform, false);
+                w.transform.localPosition = new Vector3(x, 0, z);
+                w.steer = z > 0;
+                w.drive = w.handbrake = z < 0;
+            }
+            var car = go.AddComponent<Vehicle>();
+            go.SetActive(true);
+            go.GetComponent<Rigidbody>().centerOfMass = Vector3.zero;
+            made.Add(go);
+            return car;
+        }
+
+        static IEnumerator Run(float seconds, params (Vehicle car, DriverInput input)[] drives)
+        {
+            foreach (var (car, input) in drives) car.Input = input;
+            float end = Time.fixedTime + seconds;
+            while (Time.fixedTime < end) yield return new WaitForFixedUpdate();
+        }
+
+        static float Yaw(Vehicle car) => Vector3.SignedAngle(Vector3.forward, Vector3.ProjectOnPlane(car.transform.forward, Vector3.up), Vector3.up);
+
+        [UnityTest]
+        public IEnumerator SettlesOnItsSuspension()
+        {
+            Ground(Vector3.zero, new Vector3(100, 1, 100));
+            var car = Car(Vector3.up);
+            yield return Run(4, (car, default));
+
+            Assert.IsTrue(car.Wheels.All(w => w.Grounded));
+            Assert.Less(car.GetComponent<Rigidbody>().linearVelocity.magnitude, 0.05f);
+            foreach (var w in car.Wheels) Assert.AreEqual(1200 * 9.81f / 4, w.Load, 1200 * 9.81f / 4 * 0.2f);
+            Assert.That(car.transform.position.y, Is.InRange(0.35f, 0.65f));
+        }
+
+        [UnityTest]
+        public IEnumerator AcceleratesBrakesAndStops()
+        {
+            Ground(Vector3.zero, new Vector3(400, 1, 400));
+            var car = Car(Vector3.up);
+            yield return Run(1, (car, default));
+
+            yield return Run(3, (car, new DriverInput(throttle: 1)));
+            Assert.Greater(car.ForwardSpeed, 10);
+            Assert.Greater(car.transform.position.z, 10);
+
+            yield return Run(3, (car, new DriverInput(brake: 1)));
+            Assert.Less(Mathf.Abs(car.ForwardSpeed), 0.1f);
+            Assert.Greater(car.transform.up.y, 0.95f);
+        }
+
+        [UnityTest]
+        public IEnumerator ReversesUnderNegativeThrottle()
+        {
+            Ground(Vector3.zero, new Vector3(100, 1, 100));
+            var car = Car(Vector3.up);
+            yield return Run(1, (car, default));
+            yield return Run(2, (car, new DriverInput(throttle: -1)));
+            Assert.Less(car.ForwardSpeed, -3);
+            Assert.Less(car.transform.position.z, -2);
+        }
+
+        [UnityTest]
+        public IEnumerator TurnsUnderSteer()
+        {
+            Ground(Vector3.zero, new Vector3(400, 1, 400));
+            var right = Car(new Vector3(-50, 1, 0));
+            var left = Car(new Vector3(50, 1, 0));
+            yield return Run(1, (right, default), (left, default));
+            yield return Run(3, (right, new DriverInput(throttle: 0.6f, steer: 1)), (left, new DriverInput(throttle: 0.6f, steer: -1)));
+
+            Assert.Greater(Yaw(right), 30);
+            Assert.Less(Yaw(left), -30);
+            Assert.Greater(right.transform.up.y, 0.9f);
+            Assert.Greater(left.transform.up.y, 0.9f);
+        }
+
+        [UnityTest]
+        public IEnumerator HandbrakeLocksTheRearAndSlides()
+        {
+            Ground(Vector3.zero, new Vector3(400, 1, 400));
+            var held = Car(new Vector3(-50, 1, 0));
+            var free = Car(new Vector3(50, 1, 0));
+            yield return Run(1, (held, default), (free, default));
+            yield return Run(3, (held, new DriverInput(throttle: 1)), (free, new DriverInput(throttle: 1)));
+            yield return Run(1.5f, (held, new DriverInput(steer: 0.5f, handbrake: true)), (free, new DriverInput(steer: 0.5f)));
+
+            Assert.Less(held.ForwardSpeed, free.ForwardSpeed - 3);
+            Assert.Greater(held.transform.up.y, 0.9f);
+        }
+
+        [UnityTest]
+        public IEnumerator EachWheelGripsWithTheMaterialUnderIt()
+        {
+            Ground(new Vector3(-25, 0, 0), new Vector3(50, 1, 100), 0.1f);
+            Ground(new Vector3(25, 0, 0), new Vector3(50, 1, 100));
+            var car = Car(Vector3.up);
+            yield return Run(2, (car, default));
+
+            foreach (var w in car.Wheels)
+                Assert.AreEqual(w.transform.position.x < 0 ? 0.1f : Vehicle.DefaultGrip, w.Grip, 1e-5f);
+        }
+
+        [UnityTest]
+        public IEnumerator GripsLessOnALowFrictionMaterial()
+        {
+            Ground(new Vector3(-100, 0, 0), new Vector3(100, 1, 400));
+            Ground(new Vector3(100, 0, 0), new Vector3(100, 1, 400), 0.1f);
+            var road = Car(new Vector3(-100, 1, 0));
+            var ice = Car(new Vector3(100, 1, 0));
+            yield return Run(1, (road, default), (ice, default));
+            yield return Run(2, (road, new DriverInput(throttle: 1)), (ice, new DriverInput(throttle: 1)));
+
+            Assert.Less(ice.ForwardSpeed, road.ForwardSpeed * 0.5f);
+        }
+    }
+}

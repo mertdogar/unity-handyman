@@ -10,6 +10,7 @@ Exact names, defaults and formats. Every type is in the `Handyman` namespace. Fo
 - [BuildModeController](#buildmodecontroller)
 - [Build mode controls](#build-mode-controls)
 - [Build mode UI](#build-mode-ui)
+- [Vehicles](#vehicles)
 - [JSON formats](#json-formats)
 
 ---
@@ -253,6 +254,55 @@ Methods for custom UIs: `Selection(controller)`, `Help(tool)`, `Tool(tool)`, `Me
 | `hm-walk` | The Walk-mode hint |
 | `hm-measures`, `hm-measure` | Labels layer and each label |
 | `hm-room-label`, `hm-room-label--open` | A room's name label, and an open room's |
+
+## Vehicles
+
+In the `Handyman.Vehicles` assembly, which uses no other Handyman assembly.
+
+**Vehicle** (needs a `Rigidbody`; its wheels are the `VehicleWheel`s among its children when it wakes)
+
+| Inspector field | Default | |
+|---|---|---|
+| Spring Frequency, Damping | 1.8, 0.5 | Suspension bounce in Hz and as a fraction of critical damping, so they suit any mass |
+| Acceleration | 7 | m/s² at full throttle from standstill, fading out towards the top speed |
+| Top Speed, Reverse Speed | 30, 8 | m/s |
+| Braking, Rolling Resistance | 14, 0.3 | m/s² at full brake, and when coasting |
+| Tyre Grip | 1.7 | Peak grip as a multiple of the friction of the surface under the wheel |
+| Side Grip | curve | Sideways grip as a fraction of the peak, by slip angle in degrees: rises to 1 at 7°, falls to 0.7 when sliding |
+| Handbrake Grip | 0.4 | Sideways grip left on handbrake wheels while the handbrake locks them |
+| Max Steer Angle, Steer Rate | 32, 150 | Degrees, and degrees per second |
+| Steer At Top Speed | 0.35 | Assist: the steering range left at top speed |
+| Stability | 2 | Assist: how strongly spin is damped while the vehicle slides sideways, per second |
+
+| Member | |
+|---|---|
+| `DriverInput Input` | What the driver asks for; set it from any code, every frame or when it changes |
+| `IReadOnlyList<VehicleWheel> Wheels` | |
+| `float ForwardSpeed` | m/s along the vehicle's forward axis; negative when reversing |
+| `static float GripOf(Collider surface)` | The surface's physics material dynamic friction, or `DefaultGrip` (0.6, Unity's default) without one |
+
+**DriverInput**: `new DriverInput(throttle, brake, steer, handbrake)`, all optional. `Throttle` −1 to 1 (below zero drives backwards), `Brake` 0 to 1, `Steer` −1 (left) to 1 (right), `Handbrake`. Values are clamped. `default` is no input.
+
+**VehicleWheel** (on a child of the vehicle, at the top of the wheel's suspension)
+
+| Inspector field | Default | |
+|---|---|---|
+| Radius, Suspension | 0.35, 0.3 | Metres; the wheel's centre hangs up to Suspension below the transform |
+| Steer, Drive, Handbrake | off | Which wheels turn with steering, are driven, and lock under the handbrake. Every wheel brakes. |
+| Model | none | Moved along the suspension, steered and spun about its local X axis |
+
+Read-only: `Grounded`, `Surface` (the collider under it), `Grip` (`GripOf(Surface)`), `Load` (newtons on its spring).
+
+**PlayerDriver** (next to the `Vehicle`): sets `Input` every frame from Input System actions. **Actions** is optional; your own `InputActionAsset` must contain every action in `DriverActions.Names`. Disabling it clears the vehicle's input.
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| `Throttle` | W, ↑ | right trigger |
+| `Brake` | S, ↓ | left trigger |
+| `Steer` | A/D, ←/→ | left stick X |
+| `Handbrake` | Space | south button |
+
+Brake with the throttle released drives backwards once the vehicle is slower than `DriverActions.ReverseBelow` (1 m/s). `DriverActions` reads the same actions without a component: `new DriverActions(asset)`, `Enable()`, `Read(forwardSpeed)`.
 
 ## JSON formats
 
