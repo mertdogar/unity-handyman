@@ -32,6 +32,8 @@ flowchart TB
 | **Core + Building** | to show layouts in a scene and edit them from your own code or tools |
 | **all three** | players to build, with the ready-made tools, panel and camera |
 
+A fourth assembly, **Handyman.Vehicles**, stands apart: it uses none of the others (see [Vehicles](#vehicles)).
+
 ## The layout
 
 A **layout** is everything one player has built in one place, and it's what gets saved.
@@ -129,6 +131,26 @@ In Build mode the controller reads input through Input System actions and turns 
 | Object | places the chosen placeable | `PlaceObject` |
 
 Keys edit the selection with the same commands (`SetWall`, `SetOpening`, `SetObjectTransform`, `RemoveWall`…). Since Build mode is only a command producer, your own tools, AI or network code can do anything it does.
+
+## Vehicles
+
+A **vehicle** drives on any collider, with or without a layout ([ADR 0004](adr/0004-vehicles-are-independent-of-layouts.md)). `Handyman.Vehicles` uses no other Handyman assembly, so a racing game can use it alone.
+
+```mermaid
+flowchart LR
+    D["Driver<br/>PlayerDriver, AI, network"] -- DriverInput --> V["Vehicle<br/>Rigidbody"]
+    V --> W1["VehicleWheel"] & W2["VehicleWheel"] & W3["…"]
+    W1 -- raycast --> S[("collider under it<br/>physics material")]
+```
+
+- **Wheels come from the prefab.** Each `VehicleWheel` child is one wheel, wherever it sits, so a vehicle can have three wheels or six. Each says whether it steers, is driven and locks under the handbrake.
+- **Suspension is a raycast per wheel**, not Unity's `WheelCollider`. A spring and damper push the body up at the contact point; their stiffness is set as a bounce frequency so the same values suit a kart and a truck.
+- **Weight transfer comes from the springs.** A wheel's grip is proportional to the load on its spring, and braking, accelerating and cornering shift that load: braking loads the front wheels and gives them more grip.
+- **Grip is the vehicle's own model.** Each wheel's peak grip is its load × **Tyre Grip** × the friction of the surface under it. Sideways grip follows the **Side Grip** curve by slip angle: it builds as the tyre starts to slip and falls off once it slides. Drive, brakes and sideways grip share that peak, so a wheel spinning or locked grips less sideways.
+- **Grip is read per wheel from the physics material under it** (its dynamic friction; 0.6 without one). Give tarmac, grass and ice different `PhysicsMaterial`s and a vehicle with two wheels on the grass feels it.
+- **Assists are tunable**: steering narrows with speed (**Steer At Top Speed**), and **Stability** damps spin while the vehicle slides sideways. Set Steer At Top Speed to 1 and Stability to 0 for raw handling.
+
+A **driver** is whoever sets `vehicle.Input`: throttle, brake, steer and handbrake. `PlayerDriver` fills it from Input System actions; AI or network code sets it the same way. Keep the body's centre of mass low (the Rigidbody's **Center of Mass**) so it corners without rolling over. Vehicles are single-player for now.
 
 ## Words used here
 

@@ -5,6 +5,7 @@
         "Handyman.Core",
         "Handyman.Building",
         "Handyman.BuildMode",
+        "Handyman.Vehicles",
         "Unity.InputSystem",
         "Unity.InputSystem.TestFramework",
         "UnityEngine.TestRunner",
