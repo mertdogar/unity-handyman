@@ -13,8 +13,8 @@ namespace Handyman
         public string title = "Handyman";
         public string walkHint = "Walk mode · Tab to build · T opens the nearest door";
         public string walkAround = "Walk around (Tab)";
-        [Tooltip("Select, Wall, Window, Door, Object, Room.")]
-        public string[] tools = { "Select", "Wall", "Window", "Door", "Object", "Room" };
+        [Tooltip("Select, Wall, Window, Door, Object, Room, Road.")]
+        public string[] tools = { "Select", "Wall", "Window", "Door", "Object", "Room", "Road" };
         public string toolKey = "Key {0}";
         public string undo = "Undo", redo = "Redo", delete = "Delete", openClose = "Open/Close";
         public string animation = "Animation";
@@ -35,6 +35,8 @@ namespace Handyman
         [Header("Selection: {0}, {1}… are the values shown")]
         [TextArea] public string wall = "Wall: {0:0.00} m long, {1:0.0} m high, {2:0.00} m thick\nArrows move (Shift 0.1 m) · +/- height · [ ] thickness · Delete";
         [TextArea] public string node = "Node at ({0:0.0}, {1:0.0}), {2}\nDrag onto another node or wall to connect · Arrows move · Delete removes its walls";
+        [TextArea] public string roadNode = "Road node at ({0:0.0}, {1:0.0}), {2}\nDrag onto another road's node to connect · Arrows move · Delete removes its roads";
+        [TextArea] public string road = "Road: {0:0.00} m long, {1:0.0} m wide\nDelete removes it";
         [TextArea] public string door = "Door: {0}, {1:0.0} × {2:0.0} m\n←/→ slide · ↑/↓ height · [ ] width · T open/close · H hinge side · J swing · Delete";
         [TextArea] public string window = "Window: {0:0.0} × {1:0.0} m, sill {2:0.0} m\n←/→ slide · ↑/↓ sill · +/- height · [ ] width · Delete";
         [TextArea] public string placedObject = "{0}, {1:0}°, {2}, {3:0.00} m up\nDrag or arrows move · PgUp/PgDn raise/lower · Z/X rotate · +/- scale · Cmd/Ctrl+D duplicate · Delete";
@@ -44,14 +46,16 @@ namespace Handyman
         [Tooltip("Closed, Opening, Open, Closing.")]
         public string[] doorStates = { "Closed", "Opening", "Open", "Closing" };
         public string oneWall = "{0} wall", manyWalls = "{0} walls";
+        public string oneRoad = "{0} road", manyRoads = "{0} roads";
         public string oneOpening = "{0} opening", manyOpenings = "{0} openings";
         public string oneObject = "{0} object", manyObjects = "{0} objects";
 
         [Header("Help")]
-        [TextArea] public string selectHelp = "Select: click a wall, opening, object or blue node. Drag to move; drop a node on another node or a wall to connect.";
+        [TextArea] public string selectHelp = "Select: click a wall, opening, road, object or blue node. Drag to move; drop a node on another node or a wall to connect.";
         [TextArea] public string wallHelp = "Wall: click to start, click each corner. Snaps to the grid, straight along it; hold Shift for any angle. Ending on a wall connects and ends the chain. Esc or right-click stops.";
         [TextArea] public string windowHelp = "Window: hover a wall and click to cut a window.";
         [TextArea] public string doorHelp = "Door: hover a wall and click to place a door.";
+        [TextArea] public string roadHelp = "Road: click to start, click each bend. Snaps to the grid, straight along it; hold Shift for any angle. Ending on a road connects and ends the chain. Roads and walls never share a node. Esc or right-click stops.";
         [TextArea] public string roomHelp = "Room: click a space the walls enclose to name it; it needs a door. Click a room to rename or delete it. Red nodes are wall ends that leave a gap.";
         [TextArea] public string objectHelp = "Object: pick from the catalog, click to place. Z/X turn the next one. Wall-hugging items snap flush to walls; Shift places freely.";
         [TextArea] public string cameraHelp = "Camera: right-drag or Alt+drag orbit · scroll zoom · Shift+scroll, WASD or middle-drag pan · Q/E rotate · R/F zoom · Cmd/Ctrl+Z undo (+Shift redo)";
@@ -69,6 +73,7 @@ namespace Handyman
             BuildTool.Window => windowHelp,
             BuildTool.Door => doorHelp,
             BuildTool.Room => roomHelp,
+            BuildTool.Road => roadHelp,
             _ => objectHelp,
         }) + "\n" + cameraHelp;
 
@@ -95,9 +100,16 @@ namespace Handyman
                 case SelectionKind.Wall:
                     var w = l.Walls.FirstOrDefault(x => x.Id == s.Id);
                     return w == null ? "" : string.Format(wall, w.Length, w.Height, w.Thickness);
+                case SelectionKind.Road:
+                    var rd = l.Roads.FirstOrDefault(x => x.Id == s.Id);
+                    return rd == null ? "" : string.Format(road, rd.Length, rd.Width);
                 case SelectionKind.Node:
                     var n = l.Nodes.FirstOrDefault(x => x.Id == s.Id);
-                    return n == null ? "" : string.Format(node, n.Position.x, n.Position.y, Count(l.WallsAt(n).Count(), oneWall, manyWalls));
+                    if (n == null) return "";
+                    int roads = l.RoadsAt(n).Count();
+                    return roads > 0
+                        ? string.Format(roadNode, n.Position.x, n.Position.y, Count(roads, oneRoad, manyRoads))
+                        : string.Format(node, n.Position.x, n.Position.y, Count(l.WallsAt(n).Count(), oneWall, manyWalls));
                 case SelectionKind.Opening:
                     var o = l.Walls.SelectMany(x => x.Openings).FirstOrDefault(x => x.Id == s.Id);
                     if (o == null) return "";

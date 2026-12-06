@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Handyman
 {
-    public enum LayoutElementKind { Wall, Opening, PlacedObject }
+    public enum LayoutElementKind { Wall, Opening, PlacedObject, Road }
 
     // Marks a built GameObject with the layout element it shows, so raycasts can find what was hit.
     [DisallowMultipleComponent]

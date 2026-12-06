@@ -16,11 +16,11 @@ flowchart TB
     end
     subgraph Building["Handyman.Building — the layout in the scene"]
         View["LayoutView<br/>meshes, colliders, doors, placed prefabs"]
-        Assets["WallStyle, Catalog"]
+        Assets["WallStyle, RoadStyle, Catalog"]
     end
     subgraph Core["Handyman.Core — the model (no Unity scene objects)"]
         History["LayoutHistory<br/>commands, undo, rules"]
-        Layout["Layout<br/>nodes, walls, openings, placed objects"]
+        Layout["Layout<br/>nodes, walls, openings, roads, placed objects"]
         Json["LayoutJson, LayoutCommandJson"]
     end
     BuildMode --> Building --> Core
@@ -47,6 +47,7 @@ flowchart LR
 ```
 
 - A **node** is a point on the floor. A **wall** is a straight segment between two nodes, with its own thickness, height and optional style. Walls that share a node are connected.
+- A **road** is a flat strip between two nodes, with its own width and optional road style. A node joins walls or roads, never both ([ADR 0002](adr/0002-roads-have-their-own-nodes.md)), so a road can't end on a wall's node and a wall can't end on a road's node. Roads don't split walls or each other, and they never change what the walls enclose.
 - An **opening** (a window or a door) is a hole owned by one wall. It's described by its offset along the wall, width, height and, for windows, sill height. Removing the wall removes its openings.
 - A **placed object** is one instance of a catalog **placeable**, with a floor position, elevation, yaw rotation and per-axis scale.
 - Walls, openings and placed objects can carry [game data](integration-patterns.md#store-your-own-data-on-walls-and-objects): your own string values.
@@ -111,6 +112,7 @@ Commands create ids from a counter in the layout (`wall-3`, `door-4`, `object-12
 - **Walls** become one mesh each, with a box collider per solid piece (the parts around the openings). A wall is rebuilt only when its ends, size, style, openings or a junction at either end changes.
 - **Windows** are glass and a sill (or your window model), with a collider that always blocks.
 - **Doors** are a leaf on a hinge (or your models). Each door has a trigger collider for picking and a blocking collider that turns off only once the door is fully open.
+- **Roads** become one flat mesh each (surface, dashed centre line and an edge strip each side, all within the road's width) with one box collider on the floor. A road is rebuilt only when its ends, width or style change. Where roads meet at an angle they simply overlap or leave a wedge for now; junction surfaces are still to come.
 - **Placed objects** are your prefabs. Moving, turning, scaling or raising one only updates its transform, so components and state on it survive.
 
 Every built GameObject has a `LayoutElement` with its kind and id, so a raycast can tell what it hit. `Spawned` and `Despawning` report elements as they're built and destroyed, and `Rebuilt` fires once the scene matches.
@@ -127,10 +129,11 @@ In Build mode the controller reads input through Input System actions and turns 
 |---|---|---|
 | Select | picks a wall, opening, node or object; drag moves it | `MoveWall`, `MoveNode`, `SetOpening`, `SetObjectTransform` |
 | Wall | adds a corner | `AddWall` |
+| Road | adds a bend; ending on a road ends the chain | `AddRoad` |
 | Window / Door | cuts an opening where you point | `AddOpening` |
 | Object | places the chosen placeable | `PlaceObject` |
 
-Keys edit the selection with the same commands (`SetWall`, `SetOpening`, `SetObjectTransform`, `RemoveWall`…). Since Build mode is only a command producer, your own tools, AI or network code can do anything it does.
+Keys edit the selection with the same commands (`SetWall`, `SetOpening`, `SetObjectTransform`, `RemoveWall`, `RemoveRoad`…). Since Build mode is only a command producer, your own tools, AI or network code can do anything it does.
 
 ## Vehicles
 
