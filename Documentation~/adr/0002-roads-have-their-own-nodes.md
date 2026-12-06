@@ -1,0 +1,3 @@
+# Roads have their own nodes
+
+Roads live in the same layout as walls and are edited through the same commands, but a node joins either walls or roads, never both. A wall corner closes by extending each wall end; a road junction needs a drivable surface where the roads meet, so mixing them at one node would force one kind of join to serve two geometries. Roads bend through their nodes with a handle per road end rather than a handle per node, so a T junction can keep a straight road through it while a branch meets at an angle. Roads lie flat on the floor for now; giving nodes a height (hills, bridges, banking) is deferred.

@@ -17,7 +17,7 @@ A named look and default size shared by walls: surface, glass and door appearanc
 _Avoid_: Preset, material, theme
 
 **Node**:
-A point on the floor where one or more walls end. Walls sharing a node are connected.
+A point on the floor where one or more walls end, or one or more roads end, never both. Walls or roads sharing a node are connected.
 _Avoid_: Anchor, endpoint, vertex, corner
 
 **Junction**:
@@ -45,6 +45,38 @@ _Avoid_: Zone, area
 
 **Open end**:
 A node that ends exactly one wall, which is where a gap keeps walls from enclosing a space.
+
+## Roads
+
+**Road**:
+A strip that vehicles drive on, running between two nodes and bending smoothly through them. Roads lie flat on the floor.
+_Avoid_: Path, street, lane, segment, spline
+
+**Road style**:
+A named look and default width shared by roads: surface, markings, kerbs and the grip vehicles get on it. Editing a style changes every road that uses it.
+_Avoid_: Preset, material, theme
+
+**Track**:
+A closed loop of roads a builder has named, with a direction of travel and a start line. Its identity is the name and its **route**: the roads in driving order, chosen by the builder. When the roads stop forming that loop the track is **open**, not removed.
+_Avoid_: Circuit, course, race
+
+**Start line**:
+The line across a track where its route begins and ends.
+_Avoid_: Finish line, checkpoint
+
+**Handle**:
+The direction and reach with which a road leaves one of its nodes, setting how it bends. Where exactly two roads meet, their handles stay in line so the road runs smoothly through, unless the builder breaks them.
+_Avoid_: Tangent, control point
+
+## Vehicles
+
+**Vehicle**:
+A placeable that can be driven. Its placed object is where it is **parked**; driving moves the vehicle but not where it's parked, and returning to Build mode brings it back.
+_Avoid_: Car, kart
+
+**Driver**:
+Whoever is steering a vehicle at the moment: a player, AI or the network. A vehicle has at most one.
+_Avoid_: Pilot, controller, owner
 
 ## Objects
 

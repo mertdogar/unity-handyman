@@ -1,0 +1,3 @@
+# Vehicles are independent of layouts
+
+The vehicle controller is its own assembly with no dependency on Core: it drives on any collider and reads grip from the physics material under each wheel, which is how road styles make tarmac and grass feel different. It uses raycast suspension and its own tyre-grip curves rather than Unity's WheelCollider, so sim-cade grip and assists are ours to tune instead of tuned around a built-in friction model. A vehicle in a layout is a placeable; where it is parked is saved, but driving is view state like a door's swing, not saved or undone. Vehicles are single-player for now.
