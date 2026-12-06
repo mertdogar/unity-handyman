@@ -13,8 +13,8 @@ namespace Handyman
         public string title = "Handyman";
         public string walkHint = "Walk mode · Tab to build · T opens the nearest door";
         public string walkAround = "Walk around (Tab)";
-        [Tooltip("Select, Wall, Window, Door, Object, Room, Road.")]
-        public string[] tools = { "Select", "Wall", "Window", "Door", "Object", "Room", "Road" };
+        [Tooltip("Select, Wall, Window, Door, Object, Room, Road, Track.")]
+        public string[] tools = { "Select", "Wall", "Window", "Door", "Object", "Room", "Road", "Track" };
         public string toolKey = "Key {0}";
         public string undo = "Undo", redo = "Redo", delete = "Delete", openClose = "Open/Close";
         public string animation = "Animation";
@@ -26,6 +26,14 @@ namespace Handyman
         public string closedRoom = "Enclosed, {0}", openRoom = "Open: the walls have a gap (red nodes)";
         public string oneDoor = "{0} door", manyDoors = "{0} doors";
         [TextArea] public string pendingRoom = "New room: type a name and press Enter.";
+
+        [Header("Tracks")]
+        public string createTrack = "Create track";
+        public string trackLabel = "{0}", openTrackLabel = "{0} (open)";
+        [TextArea] public string track = "Track: {0}\n{1} · Click its roads to move the start line · Delete removes it";
+        public string closedTrack = "{0:0.0} m lap", openTrack = "Open: its roads no longer form a loop";
+        [TextArea] public string pendingRoute = "New track: {0} picked. Click roads in driving order until they close a loop; click the last one again to drop it.";
+        [TextArea] public string pendingTrack = "New track: the roads close a loop. Type a name and press Enter.";
 
         [Header("Catalog")]
         public string noCatalog = "Assign a Catalog to the LayoutView to place objects.";
@@ -56,6 +64,7 @@ namespace Handyman
         [TextArea] public string windowHelp = "Window: hover a wall and click to cut a window.";
         [TextArea] public string doorHelp = "Door: hover a wall and click to place a door.";
         [TextArea] public string roadHelp = "Road: click to start, click each point; the road curves smoothly through them. Snaps to the grid; hold Shift for a straight road. Ending on a road connects to it and ends the chain; roads can't cross without meeting. Roads and walls never share a node. Esc or right-click stops.";
+        [TextArea] public string trackHelp = "Track: click roads in driving order until they close a loop, then name it; driving follows that order. Click a track's name to select it, then click its roads to move the start line. Open tracks are red.";
         [TextArea] public string roomHelp = "Room: click a space the walls enclose to name it; it needs a door. Click a room to rename or delete it. Red nodes are wall ends that leave a gap.";
         [TextArea] public string objectHelp = "Object: pick from the catalog, click to place. Z/X turn the next one. Wall-hugging items snap flush to walls; Shift places freely.";
         [TextArea] public string cameraHelp = "Camera: right-drag or Alt+drag orbit · scroll zoom · Shift+scroll, WASD or middle-drag pan · Q/E rotate · R/F zoom · Cmd/Ctrl+Z undo (+Shift redo)";
@@ -74,12 +83,15 @@ namespace Handyman
             BuildTool.Door => doorHelp,
             BuildTool.Room => roomHelp,
             BuildTool.Road => roadHelp,
+            BuildTool.Track => trackHelp,
             _ => objectHelp,
         }) + "\n" + cameraHelp;
 
         public string Measure(Measurement m) => float.IsNaN(m.Angle) ? string.Format(length, m.Length) : string.Format(lengthAndAngle, m.Length, m.Angle);
 
         public string Label(RoomLabel r) => string.Format(r.Open ? openRoomLabel : roomLabel, r.Name);
+
+        public string Label(TrackLabel t) => string.Format(t.Open ? openTrackLabel : trackLabel, t.Name);
 
         public string Name(Placeable p) => string.IsNullOrEmpty(p.displayName) ? p.id : p.displayName;
 
@@ -90,8 +102,14 @@ namespace Handyman
             var view = c.View;
             var l = view.Layout;
             if (s.IsNone && c.PendingRoom != null) return pendingRoom;
+            if (s.IsNone && c.PendingRoute.Count > 0)
+                return l.CheckTrackRoute(c.PendingRoute) == null ? pendingTrack : string.Format(pendingRoute, Count(c.PendingRoute.Count, oneRoad, manyRoads));
             switch (s.Kind)
             {
+                case SelectionKind.Track:
+                    var t = l.Tracks.FirstOrDefault(x => x.Id == s.Id);
+                    if (t == null) return "";
+                    return string.Format(track, t.Name, l.LapLength(t) is { } lap ? string.Format(closedTrack, lap) : openTrack);
                 case SelectionKind.Room:
                     var r = l.Rooms.FirstOrDefault(x => x.Id == s.Id);
                     if (r == null) return "";

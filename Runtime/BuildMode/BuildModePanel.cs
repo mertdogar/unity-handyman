@@ -121,12 +121,12 @@ namespace Handyman
             animation.RegisterValueChangedCallback(e => controller.SetSelectedAnimation(e.newValue));
             roomRow = Classed(new VisualElement(), "hm-room");
             roomName = Classed(new TextField(text.roomName) { maxLength = Room.MaxNameLength }, "hm-room-name");
-            roomButton = Classed(new Button(SubmitRoom), "hm-button");
+            roomButton = Classed(new Button(SubmitName), "hm-button");
             roomName.RegisterCallback<FocusInEvent>(_ => controller.typing = true);
             roomName.RegisterCallback<FocusOutEvent>(_ => controller.typing = false);
             roomName.RegisterCallback<KeyDownEvent>(e =>
             {
-                if (e.keyCode is KeyCode.Return or KeyCode.KeypadEnter) SubmitRoom();
+                if (e.keyCode is KeyCode.Return or KeyCode.KeypadEnter) SubmitName();
                 if (e.keyCode == KeyCode.Escape) { roomName.Blur(); controller.Select(Selection.None); }
             }, TrickleDown.TrickleDown);
             roomRow.Add(roomName);
@@ -148,6 +148,7 @@ namespace Handyman
             for (int i = 0; i < tools.Length; i++) tools[i].EnableInClassList("hm-button--active", (int)controller.Tool == i);
             tools[(int)BuildTool.Room].style.display = controller.rooms ? DisplayStyle.Flex : DisplayStyle.None;
             tools[(int)BuildTool.Road].style.display = controller.roads ? DisplayStyle.Flex : DisplayStyle.None;
+            tools[(int)BuildTool.Track].style.display = controller.tracks ? DisplayStyle.Flex : DisplayStyle.None;
 
             var h = controller.View.History;
             undoButton.SetEnabled(h.CanUndo);
@@ -164,16 +165,20 @@ namespace Handyman
                 animation.choices = clips.ToList();
                 animation.SetValueWithoutNotify(controller.View.GetAnimation(controller.Selection.Id));
             }
+            // One name row for rooms and tracks: renaming the selected one, or naming a pending room or closed route.
             var s = controller.Selection;
-            var editing = s.Kind == SelectionKind.Room ? controller.View.Layout.Rooms.FirstOrDefault(r => r.Id == s.Id) : null;
-            bool naming = controller.PendingRoom != null;
-            roomRow.style.display = editing != null || naming ? DisplayStyle.Flex : DisplayStyle.None;
-            roomButton.text = editing != null ? text.renameRoom : text.createRoom;
-            var shown = editing != null ? editing.Id : naming ? $"new {controller.PendingRoom}" : null;
+            var layout = controller.View.Layout;
+            var (editingId, editingName) = s.Kind == SelectionKind.Room && layout.Rooms.FirstOrDefault(r => r.Id == s.Id) is { } room ? (room.Id, room.Name)
+                : s.Kind == SelectionKind.Track && layout.Tracks.FirstOrDefault(t => t.Id == s.Id) is { } track ? (track.Id, track.Name) : (null, null);
+            bool namingTrack = controller.PendingRoute.Count > 0 && layout.CheckTrackRoute(controller.PendingRoute) == null;
+            bool naming = controller.PendingRoom != null || namingTrack;
+            roomRow.style.display = editingId != null || naming ? DisplayStyle.Flex : DisplayStyle.None;
+            roomButton.text = editingId != null ? text.renameRoom : namingTrack ? text.createTrack : text.createRoom;
+            var shown = editingId ?? (namingTrack ? $"new {string.Join(",", controller.PendingRoute)}" : naming ? $"new {controller.PendingRoom}" : null);
             if (shown != roomShown)
             {
                 roomShown = shown;
-                roomName.SetValueWithoutNotify(editing?.Name ?? "");
+                roomName.SetValueWithoutNotify(editingName ?? "");
                 if (naming) roomName.schedule.Execute(() => roomName.Focus());
             }
             if (shown == null && controller.typing) { roomName.Blur(); controller.typing = false; }
@@ -184,9 +189,12 @@ namespace Handyman
             help.text = text.Help(controller.Tool);
         }
 
-        void SubmitRoom()
+        void SubmitName()
         {
-            bool done = controller.PendingRoom != null ? controller.CreateRoom(roomName.value) : controller.RenameSelectedRoom(roomName.value);
+            bool done = controller.PendingRoom != null ? controller.CreateRoom(roomName.value)
+                : controller.PendingRoute.Count > 0 ? controller.CreateTrack(roomName.value)
+                : controller.Selection.Kind == SelectionKind.Track ? controller.RenameSelectedTrack(roomName.value)
+                : controller.RenameSelectedRoom(roomName.value);
             if (done) roomName.Blur();
         }
 

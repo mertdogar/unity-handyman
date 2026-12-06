@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 
 namespace Handyman
 {
-    public enum BuildTool { Select, Wall, Window, Door, Object, Room, Road }
-    public enum SelectionKind { None, Wall, Opening, Node, PlacedObject, Room, Road }
+    public enum BuildTool { Select, Wall, Window, Door, Object, Room, Road, Track }
+    public enum SelectionKind { None, Wall, Opening, Node, PlacedObject, Room, Road, Track }
 
     public readonly struct Selection : IEquatable<Selection>
     {
@@ -38,6 +38,15 @@ namespace Handyman
         public readonly string RoomId, Name;
         public readonly bool Open;
         public RoomLabel(Vector3 world, string roomId, string name, bool open) { World = world; RoomId = roomId; Name = name; Open = open; }
+    }
+
+    // A track's name to show over its start line. Open: its roads no longer form a loop.
+    public readonly struct TrackLabel
+    {
+        public readonly Vector3 World;
+        public readonly string TrackId, Name;
+        public readonly bool Open;
+        public TrackLabel(Vector3 world, string trackId, string name, bool open) { World = world; TrackId = trackId; Name = name; Open = open; }
     }
 
     // Build mode: turns pointer and keyboard input into layout commands on a LayoutView. It never touches
@@ -72,6 +81,8 @@ namespace Handyman
         public Color roomColor = new(0.3f, 0.85f, 0.55f), gapColor = new(1f, 0.25f, 0.25f);
         [Tooltip("Offer the Road tool. Turn it off for a game without roads.")]
         public bool roads = true;
+        [Tooltip("Offer the Track tool. Turn it off for a game without tracks.")]
+        public bool tracks = true;
 
         // Set these before the controller is enabled, e.g. on an inactive GameObject when adding it from code.
         public LayoutView View { get => view; set => view = value; }
@@ -90,8 +101,11 @@ namespace Handyman
         public Func<string, Action, bool> ConfirmRemoveRoom;
         public IReadOnlyList<Measurement> Measurements => measurements;
         public IReadOnlyList<RoomLabel> RoomLabels => roomLabels;
+        public IReadOnlyList<TrackLabel> TrackLabels => trackLabels;
         // Where the Room tool was clicked in an enclosed space that can become a room; CreateRoom names it.
         public Vector2? PendingRoom { get; private set; }
+        // The roads the Track tool has picked so far, in driving order; once they form a closed loop CreateTrack names it.
+        public IReadOnlyList<string> PendingRoute => pendingRoute;
         public Camera ViewCamera => Cam;
 
         public event Action Entered, Exited, StateChanged;
@@ -105,6 +119,8 @@ namespace Handyman
         Vector2 drawEnd;
         readonly List<Measurement> measurements = new();
         readonly List<RoomLabel> roomLabels = new();
+        readonly List<TrackLabel> trackLabels = new();
+        readonly List<string> pendingRoute = new();
         IReadOnlyList<Space> spaces;
         Space hoveredSpace;
         MeshRenderer outlineRenderer;
@@ -176,7 +192,9 @@ namespace Handyman
             if (buildCamera) buildCamera.enabled = false;
             measurements.Clear();
             roomLabels.Clear();
+            trackLabels.Clear();
             PendingRoom = null;
+            pendingRoute.Clear();
             hoveredSpace = null;
             if (gridRenderer) gridRenderer.enabled = false;
             if (outlineRenderer) outlineRenderer.enabled = false;
@@ -187,10 +205,11 @@ namespace Handyman
 
         public void SetTool(BuildTool t)
         {
-            if ((t == BuildTool.Room && !rooms) || (t == BuildTool.Road && !roads)) return;
+            if ((t == BuildTool.Room && !rooms) || (t == BuildTool.Road && !roads) || (t == BuildTool.Track && !tracks)) return;
             Tool = t;
             drawStart = null;
             PendingRoom = null;
+            pendingRoute.Clear();
             EndDrag();
             ClearPreview();
             OnRebuilt();
@@ -208,6 +227,7 @@ namespace Handyman
         {
             Selection = s;
             PendingRoom = null;
+            pendingRoute.Clear();
             OnRebuilt();
             Changed();
         }
@@ -227,6 +247,18 @@ namespace Handyman
 
         public bool RenameSelectedRoom(string name) => Selection.Kind == SelectionKind.Room && Run(new RenameRoom(Selection.Id, name));
 
+        // Makes the pending route a track with this name. A refused name or route stays pending, with the reason in Message.
+        public bool CreateTrack(string name)
+        {
+            if (pendingRoute.Count == 0) return false;
+            var add = new AddTrack(name, pendingRoute);
+            if (!Run(add)) return false;
+            Select(new Selection(SelectionKind.Track, add.TrackId));
+            return true;
+        }
+
+        public bool RenameSelectedTrack(string name) => Selection.Kind == SelectionKind.Track && Run(new RenameTrack(Selection.Id, name));
+
         // Plays a clip on the selected placed object, stored as its "animation" data so it saves and undoes.
         public void SetSelectedAnimation(string clip)
         {
@@ -244,6 +276,7 @@ namespace Handyman
                 SelectionKind.Node => new RemoveNode(s.Id),
                 SelectionKind.PlacedObject => new RemoveObject(s.Id),
                 SelectionKind.Room => new RemoveRoom(s.Id),
+                SelectionKind.Track => new RemoveTrack(s.Id),
                 _ => null,
             };
             if (c == null) return;
@@ -310,7 +343,7 @@ namespace Handyman
             if (input.Pressed("Undo")) { if (fine) Redo(); else Undo(); return; }
             if (input.Pressed("Cancel"))
             {
-                if (PendingRoom != null) { PendingRoom = null; Changed(); }
+                if (PendingRoom != null || pendingRoute.Count > 0) { PendingRoom = null; pendingRoute.Clear(); OnRebuilt(); Changed(); }
                 else if (drawStart != null || History.IsPreviewing) { drawStart = null; ClearPreview(); }
                 else Select(Selection.None);
             }
@@ -421,6 +454,7 @@ namespace Handyman
                 case BuildTool.Wall or BuildTool.Road: DrawTool(ground, down, fine, overUI); break;
                 case BuildTool.Object: ObjectTool(ro, rd, ground, down, fine, overUI); break;
                 case BuildTool.Room: RoomTool(ground, down, overUI); break;
+                case BuildTool.Track: TrackTool(ground, down, overUI); break;
                 default: OpeningTool(ro, rd, down, overUI); break;
             }
         }
@@ -648,6 +682,38 @@ namespace Handyman
             Say("");
         }
 
+        // Click roads in driving order to pick a new track's route, and the last one again to drop it; once they close a
+        // loop the panel names it. Click a track's label to select it, then its roads to move its start line.
+        internal void TrackTool(Vector2 ground, bool down, bool overUI)
+        {
+            if (!down || overUI) return;
+            var road = Layout.FindRoadInterior(ground, 0, out _);
+            if (pendingRoute.Count == 0)
+            {
+                if (Selection.Kind == SelectionKind.Track && road != null && Layout.GetTrack(Selection.Id).Route.Contains(road.Id))
+                {
+                    Run(new MoveStartLine(Selection.Id, ground));
+                    return;
+                }
+                var near = Layout.Tracks.Where(t => Vector2.Distance(TrackPoint(t), ground) < 1.5f).OrderBy(t => Vector2.Distance(TrackPoint(t), ground)).FirstOrDefault();
+                if (near != null) { Select(new Selection(SelectionKind.Track, near.Id)); return; }
+                Select(Selection.None);
+            }
+            if (road == null) return;
+            if (pendingRoute.Count > 0 && pendingRoute[^1] == road.Id) pendingRoute.RemoveAt(pendingRoute.Count - 1);
+            else if (!pendingRoute.Contains(road.Id)) pendingRoute.Add(road.Id);
+            OnRebuilt();
+            Say("");
+        }
+
+        // Where a track's label stands: its start line, or while it's open, the middle of the roads left in its route.
+        Vector2 TrackPoint(Track t)
+        {
+            if (Layout.PointAlong(t, 0) is { } start) return start.point;
+            var left = t.Route.Select(id => Layout.Roads.FirstOrDefault(r => r.Id == id)).Where(r => r != null).Select(r => r.PointAt(0.5f)).ToList();
+            return left.Count > 0 ? left.Aggregate((a, b) => a + b) / left.Count : Vector2.zero;
+        }
+
         void EndDrag()
         {
             drag = Drag.None;
@@ -672,6 +738,13 @@ namespace Handyman
         void Measure()
         {
             LabelRooms();
+            trackLabels.Clear();
+            if (tracks)
+                foreach (var t in Layout.Tracks)
+                {
+                    var p = TrackPoint(t);
+                    trackLabels.Add(new TrackLabel(view.transform.TransformPoint(new Vector3(p.x, 1.2f, p.y)), t.Id, t.Name, Layout.Loop(t) == null));
+                }
             measurements.Clear();
             if (Tool is BuildTool.Wall or BuildTool.Road && drawStart != null)
             {
@@ -854,10 +927,13 @@ namespace Handyman
                         Tint(stem.GetComponent<Renderer>(), highlight);
                     }
             }
-            if (Active && Selection.Kind is SelectionKind.Wall or SelectionKind.Opening or SelectionKind.PlacedObject or SelectionKind.Road)
+            // The selected element, and the roads of the selected track or the route being picked.
+            var route = Selection.Kind == SelectionKind.Track && Layout.Tracks.FirstOrDefault(t => t.Id == Selection.Id) is { } track ? track.Route : pendingRoute;
+            if (Active)
                 foreach (var el in view.GetComponentsInChildren<LayoutElement>())
-                    if (el.Id == Selection.Id)
-                        foreach (var r in (Selection.Kind is SelectionKind.Wall or SelectionKind.Road) ? el.GetComponents<Renderer>() : el.GetComponentsInChildren<Renderer>())
+                    if ((el.Id == Selection.Id && Selection.Kind is SelectionKind.Wall or SelectionKind.Opening or SelectionKind.PlacedObject or SelectionKind.Road or SelectionKind.Track)
+                        || (el.Kind == LayoutElementKind.Road && route.Contains(el.Id)))
+                        foreach (var r in (el.Kind is LayoutElementKind.Wall or LayoutElementKind.Road or LayoutElementKind.Track) ? el.GetComponents<Renderer>() : el.GetComponentsInChildren<Renderer>())
                             Tint(r, highlight);
         }
 
@@ -873,6 +949,7 @@ namespace Handyman
                 SelectionKind.Opening => Layout.Walls.Any(w => w.Openings.Any(o => o.Id == s.Id)),
                 SelectionKind.PlacedObject => Layout.Objects.Any(o => o.Id == s.Id),
                 SelectionKind.Room => Layout.Rooms.Any(r => r.Id == s.Id),
+                SelectionKind.Track => Layout.Tracks.Any(t => t.Id == s.Id),
                 _ => false,
             };
         }

@@ -40,11 +40,16 @@ Run them with `history.Execute(command)`; `Execute` returns the command, so read
 | `RenameRoom(string roomId, string name)` | Renames a room. | |
 | `MoveRoom(string roomId, Vector2 position)` | Moves a room's point, under the same rules as `AddRoom`. | |
 | `RemoveRoom(string roomId)` | Removes a room. Its walls stay. | |
+| `AddTrack(string name, IEnumerable<string> route)` | Names a closed loop of roads, driven in the route's order. Refused unless each road meets the next and the last meets the first, no road is used twice, and the name is free. The start line goes where the first road is driven from. | `TrackId` |
+| `RenameTrack(string trackId, string name)` | Renames a track. | |
+| `RerouteTrack(string trackId, IEnumerable<string> route)` | Gives a track a new route, under the same rules as `AddTrack`. The start line stays where it is if the new route runs through it, and otherwise goes where the first road is driven from. | |
+| `MoveStartLine(string trackId, Vector2 position)` | Puts the start line where the route passes nearest the point, which must be on one of the track's roads. Refused while the track is open. | |
+| `RemoveTrack(string trackId)` | Removes a track. Its roads stay. | |
 | `SetData(string elementId, string key, string value)` | Sets game data on a wall, opening, placed object or room. A `null` or empty value removes the key. | |
 
 `OpeningShape` fields: `Offset` (from the wall's start to the opening's near edge), `Width`, `Height`, `Sill` (windows: bottom edge above the floor; doors are always at 0), `HingeAtEnd` (doors: hinge on the far side), `SwingFlipped` (doors: open to the other side).
 
-Built-in limits: a wall is at least `Layout.MinWallLength` (0.05 m) long, with positive thickness and height; a road is at least `Layout.MinRoadLength` (0.05 m) long along its curve, with positive width, never bends tighter than half its width (a tighter bend would fold its mesh), and never crosses another road's centre line except where they share a node (ending on another road's curve doesn't count as crossing); a node joins walls or roads, never both; scale is positive on every axis; a room's name is not blank, at most `Room.MaxNameLength` (32) characters, and unique ignoring case. Wall edits are never refused because of a room: a room whose walls stop enclosing its point is kept, and is open.
+Built-in limits: a wall is at least `Layout.MinWallLength` (0.05 m) long, with positive thickness and height; a road is at least `Layout.MinRoadLength` (0.05 m) long along its curve, with positive width, never bends tighter than half its width (a tighter bend would fold its mesh), and never crosses another road's centre line except where they share a node (ending on another road's curve doesn't count as crossing); a node joins walls or roads, never both; scale is positive on every axis; a room's name is not blank, at most `Room.MaxNameLength` (32) characters, and unique ignoring case. Wall edits are never refused because of a room: a room whose walls stop enclosing its point is kept, and is open. A track's name follows the room rules (`Track.MaxNameLength`, 32), among tracks. Road edits are never refused because of a track: splitting a road in a route puts both halves in its place, in driving order, and a track whose roads stop forming its loop is kept, and is open.
 
 ## LayoutHistory
 
@@ -73,14 +78,15 @@ Read-only to your code; change it with commands.
 
 | Type | Members |
 |---|---|
-| `Layout` | `Nodes`, `Walls`, `Roads`, `Objects`, `Rooms`; `GetNode(id)`, `GetWall(id)`, `GetRoad(id)`, `GetObject(id)`, `GetRoom(id)`, `GetOpening(id, out Wall wall)` (throw `LayoutException` if missing); `CheckRoomName(name, roomId = null)`, `CheckRoomPosition(point, roomId = null)` (null, or why a room can't have it); `WallsAt(node)`, `RoadsAt(node)`; `FindNode(point, radius)`; `FindWallInterior(point, margin, out along)`; `FindRoadInterior(point, margin, out t)` (the road whose surface is within `margin` of the point, away from its ends); `Clone()`; constants `Epsilon` (1 mm), `MinWallLength`, `MinRoadLength` |
+| `Layout` | `Nodes`, `Walls`, `Roads`, `Objects`, `Rooms`, `Tracks`; `GetNode(id)`, `GetWall(id)`, `GetRoad(id)`, `GetObject(id)`, `GetRoom(id)`, `GetTrack(id)`, `GetOpening(id, out Wall wall)` (throw `LayoutException` if missing); `CheckRoomName(name, roomId = null)`, `CheckRoomPosition(point, roomId = null)`, `CheckTrackName(name, trackId = null)`, `CheckTrackRoute(route)` (null, or why a room or track can't have it); `Loop(track)` (the route's roads in driving order, each with whether it's driven from `Start` to `End`; null while the track is open); `WallsAt(node)`, `RoadsAt(node)`; `FindNode(point, radius)`; `FindWallInterior(point, margin, out along)`; `FindRoadInterior(point, margin, out t)` (the road whose surface is within `margin` of the point, away from its ends); `Clone()`; constants `Epsilon` (1 mm), `MinWallLength`, `MinRoadLength` |
 | `Node` | `Id`, `Position`, `HandlesBroken` (where exactly two roads meet here, their handles move independently) |
 | `Wall` | `Id`, `Start`, `End` (nodes), `Thickness`, `Height`, `StyleId`, `Openings`, `Data`; `Length`, `Direction`, `PointAt(along)`, `Along(point)`, `Across(point)`, `Touches(node)` |
-| `Road` | `Id`, `Start`, `End` (nodes), `Width`, `StyleId`, `StartHandle`, `EndHandle` (offsets from each node into the road; zero means none); `HandleAt(node)`; `StartControl`, `EndControl` (the cubic Bézier's control points: a node plus its handle, or without one, a third of the way to the other control point); `PointAt(t)`, `TangentAt(t)` (`t` from 0 at `Start` to 1 at `End`); `Nearest(point)` (the `t` of the nearest point on the curve); `Length` (along the curve), `MinRadius` (its tightest bend; infinity when straight); `Touches(node)` |
+| `Road` | `Id`, `Start`, `End` (nodes), `Width`, `StyleId`, `StartHandle`, `EndHandle` (offsets from each node into the road; zero means none); `HandleAt(node)`; `StartControl`, `EndControl` (the cubic Bézier's control points: a node plus its handle, or without one, a third of the way to the other control point); `PointAt(t)`, `TangentAt(t)` (`t` from 0 at `Start` to 1 at `End`); `Nearest(point)` (the `t` of the nearest point on the curve); `Length` (along the curve), `LengthTo(t)` (along the curve from `Start`), `TAt(length)` (the `t` that far along it), `MinRadius` (its tightest bend; infinity when straight); `Touches(node)` |
 | `Opening` | `Id`, `Kind` (`Window`, `Door`), `Shape`, `Bottom`, `Data` |
 | `Room` | `Id`, `Name`, `Position` (a point inside its space), `Data`; constant `MaxNameLength` (32) |
+| `Track` | `Id`, `Name`, `Route` (road ids in driving order; a removed road's id stays), `StartLine` (metres along the route from where its first road is driven from); constant `MaxNameLength` (32) |
 | `PlacedObject` | `Id`, `PlaceableId`, `Position`, `Elevation`, `Rotation` (yaw), `Scale` (per axis, multiplies the prefab's scale), `Data` |
-| `LayoutGeometry` | `EndExtension(layout, wall, end)`, `Fits(wall, kind, shape)`, `SolidPieces(layout, wall)` (the wall's solid rectangles around its openings); `Centreline(road)` and `At(line, s)` (a road's centre line as its mesh is built), `Trim(layout, road, end)` (how far short of a node a road's surface stops for the junction there), `Junction(layout, node)` (the junction surface's outline, counter-clockwise; empty where there's none) |
+| `LayoutGeometry` | `EndExtension(layout, wall, end)`, `Fits(wall, kind, shape)`, `SolidPieces(layout, wall)` (the wall's solid rectangles around its openings); `Centreline(road)` and `At(line, s)` (a road's centre line as its mesh is built), `Trim(layout, road, end)` (how far short of a node a road's surface stops for the junction there), `Junction(layout, node)` (the junction surface's outline, counter-clockwise; empty where there's none); for tracks, `layout.LapLength(track)` (null while open), `layout.DistanceAlong(track, point, margin = 0)` (metres from the start line, in the direction of travel, to the nearest point on the track, from 0 up to the lap length; null while open or when the point is more than `margin` beyond its roads' edges), `layout.PointAlong(track, distance)` (the `road`, `point` and direction of travel `forward` that far past the start line, wrapping; null while open) |
 | `LayoutSpaces` | `layout.EnclosedSpaces()` → `IReadOnlyList<Space>`, ordered by ids; `spaces.SpaceAt(Vector2 point)` → the `Space` holding it, or null; `layout.SpaceOf(room)` → its `Space`, or null when it is open; `layout.OpenEnds()` → `IReadOnlyList<Node>`, nodes that end exactly one wall, where a gap is |
 | `Space` | `IReadOnlyList<Vector2> Outline` (along wall centre lines, positive signed area); `IReadOnlyList<IReadOnlyList<Vector2>> Holes` (negative area); `IReadOnlyList<SpaceDoor> Doors` (`WallId`, `OpeningId`, by wall id then opening id); `bool Contains(Vector2 point)` |
 
@@ -98,23 +104,25 @@ Add it to the GameObject whose local floor plane holds the building.
 | `void Use(LayoutHistory history)` | Shows another history, keeping the GameObjects of walls and objects whose ids are still there |
 | `string Save(bool pretty = true)` | The layout as JSON |
 | `void Load(string json)` | Replaces the layout and starts a fresh history. Throws `LayoutException` for a broken file, or one using a wall style, road style or placeable this view doesn't have, and keeps the current layout. |
-| `GameObject GetInstance(string id)` | The GameObject showing a wall, opening, road, junction (by its node's id) or placed object, or `null` |
+| `GameObject GetInstance(string id)` | The GameObject showing a wall, opening, road, junction (by its node's id), track or placed object, or `null` |
 | `string[] GetAnimations(string objectId)` | Clips the placed object's legacy `Animation` component can play; empty without one |
 | `string GetAnimation(string objectId)` | The clip it plays: its `animation` data (`AnimationKey`) when the clip exists, else the component's default clip |
 | `void Rebuild()` | Rebuilds everything (after changing a style's materials or models) |
 | `void ResetObjects()` | Puts every placed object back where the layout has it and stops its non-kinematic rigidbodies; Build mode calls it on entering. Edits move only the objects whose placement they change. |
 | `WallStyle StyleFor(Wall wall)`, `RoadStyle StyleFor(Road road)` | The style a wall or road uses |
 | `OpenDoor(id)`, `CloseDoor(id)`, `ToggleDoor(id)`, `GetDoorState(id)` | Doors take `DoorSeconds` (0.25 s) to swing. `DoorState`: `Closed`, `Opening`, `Open`, `Closing`. |
-| `event Action<LayoutElement> Spawned` | A wall, opening, road, junction or placed object was built |
+| `event Action<LayoutElement> Spawned` | A wall, opening, road, junction, track or placed object was built |
 | `event Action<LayoutElement> Despawning` | One is about to be destroyed |
 | `event Action Rebuilt` | The scene matches the layout again |
 | `event Action<string, DoorState> DoorStateChanged` | A door changed state |
 
-`LayoutElement` (on every built GameObject): `Kind` (`Wall`, `Opening`, `PlacedObject`, `Road`, `Junction`) and `Id` (a junction's is its node's).
+`LayoutElement` (on every built GameObject): `Kind` (`Wall`, `Opening`, `PlacedObject`, `Road`, `Junction`, `Track`) and `Id` (a junction's is its node's).
 
 A road is one flat mesh following its curve, with three submeshes (surface, centre-line markings, kerb strips), and a `MeshCollider` on its surface 0.02 m above the floor, with its style's physics material, so a downward raycast hits it and its `LayoutElement` reports `Road`. Its vertices are in the view's local space; the road's GameObject sits at the view's origin.
 
 Where roads meet at a node at an angle (three or more, or two that don't run straight through), each road stops short of the node and a **junction** fills the gap: one flat mesh at the same height with the widest road's surface material, no markings, and a `MeshCollider` with its physics material. Its edges are each road's cut end and, between neighbouring roads, the corner where their edges meet, so the roads and the junction tile the surface without gaps or overlaps.
+
+A closed **track** is one flat mesh just above its road's markings, with its start line road's markings material and no collider: a 0.6 m strip across the road at the start line, and an arrow 3 m past it pointing in the direction of travel. An open track shows nothing.
 
 ## Assets: WallStyle, RoadStyle and Catalog
 
@@ -171,15 +179,18 @@ Add it next to the `LayoutView`.
 | Rooms | on | Offer the Room tool; turn it off for a game without rooms |
 | Room Color, Gap Color | green, red | Room outlines, and wall ends that leave a gap, while the Room tool is active |
 | Roads | on | Offer the Road tool; turn it off for a game without roads |
+| Tracks | on | Offer the Track tool; turn it off for a game without tracks |
 
 | Member | |
 |---|---|
 | `Enter()`, `Exit()`, `bool Active` | Switch modes; raise `Entered` / `Exited`. `Enter` first calls `View.ResetObjects()`, returning vehicles to where they're parked |
-| `SetTool(BuildTool)`, `BuildTool Tool` | `Select`, `Wall`, `Window`, `Door`, `Object`, `Room`, `Road` |
+| `SetTool(BuildTool)`, `BuildTool Tool` | `Select`, `Wall`, `Window`, `Door`, `Object`, `Room`, `Road`, `Track` |
 | `SetActivePlaceable(Placeable)`, `Placeable ActivePlaceable` | Picks the Object tool's item |
-| `Select(Selection)`, `Selection Selection` | `Selection` has `Kind` (`None`, `Wall`, `Opening`, `Node`, `PlacedObject`, `Room`, `Road`) and `Id` |
+| `Select(Selection)`, `Selection Selection` | `Selection` has `Kind` (`None`, `Wall`, `Opening`, `Node`, `PlacedObject`, `Room`, `Road`, `Track`) and `Id` |
 | `Vector2? PendingRoom`, `CreateRoom(string name)`, `RenameSelectedRoom(string name)` | The Room tool's click in an enclosed space that can be a room, and naming it; both return false and set `Message` when refused |
 | `IReadOnlyList<RoomLabel> RoomLabels` | Room names to show: `World`, `RoomId`, `Name`, `Open` |
+| `IReadOnlyList<string> PendingRoute`, `CreateTrack(string name)`, `RenameSelectedTrack(string name)` | The roads the Track tool has picked, in driving order, and naming them once they close a loop; both return false and set `Message` when refused |
+| `IReadOnlyList<TrackLabel> TrackLabels` | Track names to show at their start lines (an open track's at the middle of its remaining roads): `World`, `TrackId`, `Name`, `Open` |
 | `Undo()`, `Redo()`, `DeleteSelection()` | |
 | `SetSelectedAnimation(string clip)` | Sets the selected placed object's `animation` data |
 | `ToggleNearestDoor(Vector3 worldPosition)` | Within Door Reach |
@@ -201,8 +212,9 @@ The default bindings. Rebind with your own `InputActionAsset` containing every a
 | | Mouse and trackpad | Keyboard |
 |---|---|---|
 | **Switch Walk/Build** | | Tab `[ToggleBuildMode]` |
-| **Tools** | panel buttons | 1 Select · 2 Wall · 3 Window · 4 Door · 5 Object `[Tool1–5]`; Room and Road have no key |
+| **Tools** | panel buttons | 1 Select · 2 Wall · 3 Window · 4 Door · 5 Object `[Tool1–5]`; Room, Road and Track have no key |
 | **Rooms** | Room tool: click an enclosed space to name it, or a room to rename it | Enter creates or renames · Esc cancels |
+| **Tracks** | Track tool: click roads in driving order (the last one again drops it) until they close a loop, then name it; click near a track's name to select it, then click its roads to move the start line | Enter creates or renames · Esc cancels |
 | **Draw walls or roads** | click each corner; right-click stops. Roads snap to the grid at any angle and curve through each point; a point on a road snaps onto it and splits it there. | Walls: Shift for any angle `[Fine]` · Roads: Shift for a straight road · Esc stops `[Cancel]` |
 | **Select / move** | click (a junction selects its node); drag; drop a node on a node, wall or road to connect | arrows move (Shift: 0.1 m) `[NudgeUp/Down/Left/Right]` |
 | **Road handles** | select a road node, then drag one of its orange handles | hold Cmd/Ctrl while dragging to break it from the other road's `[Command]` |
@@ -229,23 +241,24 @@ Other actions: `Point`, `PointerDelta`, `Click`, `Command` (Ctrl, ⌘).
 | `static StyleSheet DefaultStyleSheet` | Handyman's sheet, for your own panels |
 | `bool IsPointerOverUI(Vector2 screen)` | Wired to the controller automatically |
 
-**Reusable elements** (UI Toolkit; they refresh themselves while attached): `new CatalogGrid(controller, text = null)` and `new MeasurementLabels(controller, text = null)` (wall lengths and room names).
+**Reusable elements** (UI Toolkit; they refresh themselves while attached): `new CatalogGrid(controller, text = null)` and `new MeasurementLabels(controller, text = null)` (wall lengths, room names and track names).
 
-While the panel's room name field has focus, Build mode's keys are off.
+The panel's name row names and renames both rooms and tracks. While its field has focus, Build mode's keys are off.
 
 **`BuildModeText`** (templates use `string.Format` placeholders):
 
 | Fields | |
 |---|---|
-| `title`, `walkHint`, `walkAround`, `tools[7]`, `toolKey`, `undo`, `redo`, `delete`, `openClose`, `animation` | Buttons and labels |
+| `title`, `walkHint`, `walkAround`, `tools[8]`, `toolKey`, `undo`, `redo`, `delete`, `openClose`, `animation` | Buttons and labels |
 | `roomName`, `createRoom`, `renameRoom`, `roomLabel` {name}, `openRoomLabel` {name}, `room` {name, state}, `closedRoom` {doors}, `openRoom`, `oneDoor`/`manyDoors`, `pendingRoom` | Rooms |
+| `createTrack`, `trackLabel` {name}, `openTrackLabel` {name}, `track` {name, state}, `closedTrack` {lap length}, `openTrack`, `pendingRoute` {road count}, `pendingTrack` | Tracks |
 | `noCatalog`, `otherCategory`, `snapsAgainstWalls` | Catalog |
 | `wall` {length, height, thickness}, `node` {x, y, wall count}, `roadNode` {x, y, road count}, `road` {length, width}, `door` {state, width, height}, `window` {width, height, sill}, `placedObject` {name, rotation, scale, elevation}, `summary` {walls, openings, objects} | Selection text |
 | `uniformScale`, `axisScale`, `doorStates[4]`, `oneWall`/`manyWalls`, `oneRoad`/`manyRoads`, `oneOpening`/`manyOpenings`, `oneObject`/`manyObjects` | Parts of the above |
-| `selectHelp`, `wallHelp`, `windowHelp`, `doorHelp`, `roomHelp`, `roadHelp`, `objectHelp`, `cameraHelp` | Help |
+| `selectHelp`, `wallHelp`, `windowHelp`, `doorHelp`, `roomHelp`, `roadHelp`, `trackHelp`, `objectHelp`, `cameraHelp` | Help |
 | `length` {metres}, `lengthAndAngle` {metres, degrees} | Measurement labels |
 
-Methods for custom UIs: `Selection(controller)`, `Help(tool)`, `Tool(tool)`, `Measure(measurement)`, `Label(roomLabel)`, `Name(placeable)`.
+Methods for custom UIs: `Selection(controller)`, `Help(tool)`, `Tool(tool)`, `Measure(measurement)`, `Label(roomLabel)`, `Label(trackLabel)`, `Name(placeable)`.
 
 **USS classes**
 
@@ -255,11 +268,12 @@ Methods for custom UIs: `Selection(controller)`, `Help(tool)`, `Tool(tool)`, `Me
 | `hm-row`, `hm-button`, `hm-button--active` | Button rows, buttons, the current tool |
 | `hm-scroll`, `hm-label`, `hm-message`, `hm-help` | Scrolling area, selection text, refusals, help |
 | `hm-animation` | The selected object's Animation dropdown |
-| `hm-room`, `hm-room-name` | The room name row and its text field |
+| `hm-room`, `hm-room-name` | The name row (rooms and tracks) and its text field |
 | `hm-catalog`, `hm-category`, `hm-grid`, `hm-tile`, `hm-tile--active`, `hm-thumb`, `hm-tile-label` | Catalog |
 | `hm-walk` | The Walk-mode hint |
 | `hm-measures`, `hm-measure` | Labels layer and each label |
 | `hm-room-label`, `hm-room-label--open` | A room's name label, and an open room's |
+| `hm-track-label`, `hm-track-label--open` | A track's name label, and an open track's |
 
 ## Vehicles
 
@@ -312,11 +326,11 @@ Brake with the throttle released drives backwards once the vehicle is slower tha
 
 ## JSON formats
 
-**Layout** (`view.Save()`, `LayoutJson.ToJson`), version 6. Versions 1 to 5 still load; `rooms` and `roads` may be left out, and a road without handles is straight. Positions: `x`, and `y` for the scene's Z axis.
+**Layout** (`view.Save()`, `LayoutJson.ToJson`), version 7. Versions 1 to 6 still load; `rooms`, `roads` and `tracks` may be left out, and a road without handles is straight. Positions: `x`, and `y` for the scene's Z axis.
 
 ```json
 {
-  "version": 6,
+  "version": 7,
   "nextId": 12,
   "nodes": [ { "id": "node-1", "x": 0.0, "y": 0.0, "handlesBroken": false }, { "id": "node-2", "x": 6.0, "y": 0.0, "handlesBroken": false },
              { "id": "node-8", "x": 0.0, "y": -5.0, "handlesBroken": false }, { "id": "node-9", "x": 20.0, "y": -5.0, "handlesBroken": false } ],
@@ -330,11 +344,12 @@ Brake with the throttle released drives backwards once the vehicle is slower tha
                "startHandle": { "x": 6.0, "y": 2.0 }, "endHandle": { "x": 0.0, "y": 0.0 } } ],
   "objects": [ { "id": "object-5", "placeable": "sofa", "x": 3.0, "y": 2.0, "elevation": 0.0, "rotation": 180.0,
                  "scale": { "x": 1.0, "y": 1.0, "z": 1.0 }, "data": [ { "key": "owner", "value": "ada" } ] } ],
-  "rooms": [ { "id": "room-6", "name": "Kitchen", "x": 3.0, "y": 2.5, "data": [] } ]
+  "rooms": [ { "id": "room-6", "name": "Kitchen", "x": 3.0, "y": 2.5, "data": [] } ],
+  "tracks": [ { "id": "track-11", "name": "Oval", "route": [ "road-7", "road-10", "road-12", "road-13" ], "startLine": 12.5 } ]
 }
 ```
 
-Loading refuses: other versions, malformed JSON, missing or duplicate ids, references to missing nodes, nodes with no walls or roads, nodes joining both walls and roads, duplicate walls or roads between the same nodes, roads that are too short, not wide, bend tighter than half their width or cross another road without a shared node, openings that don't fit, unknown opening kinds, invalid scale or elevation, repeated data keys, and room names that are blank, too long or taken. A room's point is not checked: it may be open.
+Loading refuses: other versions, malformed JSON, missing or duplicate ids, references to missing nodes, nodes with no walls or roads, nodes joining both walls and roads, duplicate walls or roads between the same nodes, roads that are too short, not wide, bend tighter than half their width or cross another road without a shared node, openings that don't fit, unknown opening kinds, invalid scale or elevation, repeated data keys, and room or track names that are blank, too long or taken. A room's point and a track's route are not checked: they may be open.
 
 **Command** (`LayoutCommandJson.ToJson(command)`), version 1: one object with `version`, `type` and that command's fields. Unity's JSON writer also writes the other fields with empty values, so a command is about 450 characters.
 
@@ -354,6 +369,8 @@ Loading refuses: other versions, malformed JSON, missing or duplicate ids, refer
 | `setObjectTransform` / `removeObject` | `object`, `position`, `rotation`, `scale`, `elevation` / `object` |
 | `addRoom` | `name`, `position` |
 | `renameRoom` / `moveRoom` / `removeRoom` | `room`, `name` / `room`, `position` / `room` |
+| `addTrack` | `name`, `route` (road ids) |
+| `renameTrack` / `rerouteTrack` / `moveStartLine` / `removeTrack` | `track`, `name` / `track`, `route` / `track`, `position` / `track` |
 | `setData` | `element`, `key`, `value` |
 
 A list (`LayoutCommandJson.ToJson(commands)`, read with `FromJsonList`) is `{ "version": 1, "commands": [ … ] }`.

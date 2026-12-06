@@ -72,6 +72,17 @@ Roads join the same way, with their own nodes:
 
 Walls can run at any angle. Build mode keeps new walls on the grid and straight along it unless you hold Shift.
 
+### Tracks
+
+A **track** is a closed loop of roads a builder has named, with a direction of travel and a **start line**. Its identity is its name and its **route**: the roads in driving order ([ADR 0003](adr/0003-tracks-store-their-route.md)). A room can find its space from a point, but a track can't find its loop from its roads: at an X junction more than one loop runs through the same roads, so the builder picks the route and the track stores it.
+
+- **The route must close a loop when the track is made or re-routed.** Each road meets the next at a node, the last meets the first, and no road is used twice. The direction of travel follows the route's order, whichever way each road was drawn.
+- **The start line is a distance along the route**, from where its first road is driven from. Moving it puts it where the route passes nearest a point on one of its roads.
+- **Splitting a road in the route puts both halves in its place**, in driving order, whether a new road ends on it or a node is dropped on it. The track stays whole and its start line stays where it was, even when the first road is split.
+- **Removing a road in the route leaves the track open, not removed**, like a room whose walls stop enclosing it. Its route keeps the removed road's id. Open is worked out from the roads, not stored: `layout.Loop(track)` is null while the track is open. Undo, re-routing it, or a road edit that makes the loop again closes it.
+
+Handyman answers a track's geometry and nothing more: `layout.LapLength(track)`, `layout.DistanceAlong(track, point)` (how far past the start line, in the direction of travel, the nearest point on the track is, wrapping at the lap length) and `layout.PointAlong(track, distance)`. Laps, timing and checkpoints are the game's: count a lap when a vehicle's distance along drops from near the lap length to near zero.
+
 ## Edits are commands
 
 The layout can't be changed directly. Every change is a **command** (`AddWall`, `MoveNode`, `PlaceObject`, `SetData`…) executed on a `LayoutHistory`. This is the package's central decision ([ADR 0001](adr/0001-layout-edits-are-commands.md)), and nearly every feature depends on it:
@@ -121,6 +132,7 @@ Commands create ids from a counter in the layout (`wall-3`, `door-4`, `object-12
 - **Windows** are glass and a sill (or your window model), with a collider that always blocks.
 - **Doors** are a leaf on a hinge (or your models). Each door has a trigger collider for picking and a blocking collider that turns off only once the door is fully open.
 - **Roads** become one flat mesh each that follows the curve (surface, dashed centre line and an edge strip each side, all within the road's width), with a mesh collider on the surface. A road is rebuilt only when its ends, handles, width, style or the junction at either end change. Where roads meet at an angle, a **junction** GameObject (its `LayoutElement` is a `Junction` with its node's id) carries the flat surface and collider that joins them (see [Junctions](#junctions)).
+- **Tracks** show their start line across the road and an arrow just past it in the direction of travel, painted with the road's markings material and without a collider. The `LayoutElement` is a `Track` with the track's id; an open track shows nothing.
 - **Placed objects** are your prefabs. Moving, turning, scaling or raising one only updates its transform, so components and state on it survive. An edit moves only the objects whose placement it changed, so something your game or physics moved stays where it is until its own placement changes or `ResetObjects()` puts every object back where the layout has it, with its rigidbodies stopped.
 
 Every built GameObject has a `LayoutElement` with its kind and id, so a raycast can tell what it hit. `Spawned` and `Despawning` report elements as they're built and destroyed, and `Rebuilt` fires once the scene matches.
@@ -138,6 +150,7 @@ In Build mode the controller reads input through Input System actions and turns 
 | Select | picks a wall, opening, node, road or object; drag moves it; a selected road node shows its roads' handles to drag | `MoveWall`, `MoveNode`, `SetOpening`, `SetObjectTransform`, `SetRoadHandle` |
 | Wall | adds a corner | `AddWall` |
 | Road | adds a point the road curves smoothly through (Shift: a straight road); ending on a road's node or curve joins it (splitting the road) and ends the chain | `AddRoad` |
+| Track | picks roads in driving order; once they close a loop the panel names the track. With a track selected, a click on its roads moves its start line | `AddTrack`, `RenameTrack`, `MoveStartLine` |
 | Window / Door | cuts an opening where you point | `AddOpening` |
 | Object | places the chosen placeable | `PlaceObject` |
 
