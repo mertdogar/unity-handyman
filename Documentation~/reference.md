@@ -299,6 +299,7 @@ In the `Handyman.Vehicles` assembly, which uses no other Handyman assembly.
 | `DriverInput Input` | What the driver asks for; set it from any code, every frame or when it changes |
 | `IReadOnlyList<VehicleWheel> Wheels` | |
 | `float ForwardSpeed` | m/s along the vehicle's forward axis; negative when reversing |
+| `float SteerAngle` | degrees the steering wheels are turned; positive to the right |
 | `static float GripOf(Collider surface)` | The surface's physics material dynamic friction, or `DefaultGrip` (0.6, Unity's default) without one |
 
 **DriverInput**: `new DriverInput(throttle, brake, steer, handbrake)`, all optional. `Throttle` −1 to 1 (below zero drives backwards), `Brake` 0 to 1, `Steer` −1 (left) to 1 (right), `Handbrake`. Values are clamped. `default` is no input.

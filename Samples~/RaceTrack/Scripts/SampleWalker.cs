@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 namespace Handyman.Samples.RaceTrack
 {
     // A minimal character for walking to the kart: WASD or arrows, relative to the camera. It sits in the kart's seat
-    // while driving.
+    // while driving, with its hands on the steering wheel when the vehicle has one.
     [RequireComponent(typeof(CharacterController))]
     public sealed class SampleWalker : MonoBehaviour
     {
@@ -15,8 +15,12 @@ namespace Handyman.Samples.RaceTrack
         public string idle = "Idle", walk = "Running_A", sit = "Sit_Floor_Idle";
         [Tooltip("Where the character stands relative to the seat it sits in.")]
         public Vector3 sitOffset;
+        [Tooltip("Shoulder, elbow and wrist.")]
+        public Transform[] leftArm = new Transform[3], rightArm = new Transform[3];
 
         CharacterController body;
+        SampleSteeringWheel steering;
+        bool seated;
         float fall;
 
         void Awake() => body = GetComponent<CharacterController>();
@@ -28,7 +32,8 @@ namespace Handyman.Samples.RaceTrack
 
         public void Sit(Transform seat)
         {
-            enabled = false;
+            seated = true;
+            steering = seat.GetComponentInParent<SampleSteeringWheel>();
             body.enabled = false;
             transform.SetParent(seat, false);
             transform.SetLocalPositionAndRotation(sitOffset, Quaternion.identity);
@@ -40,11 +45,13 @@ namespace Handyman.Samples.RaceTrack
             transform.SetParent(null);
             transform.SetPositionAndRotation(at, Quaternion.Euler(0, transform.eulerAngles.y, 0));
             body.enabled = true;
-            enabled = true;
+            seated = false;
+            steering = null;
         }
 
         void Update()
         {
+            if (seated) return;
             var k = Keyboard.current;
             Vector2 input = Vector2.zero;
             if (k != null)
@@ -63,6 +70,19 @@ namespace Handyman.Samples.RaceTrack
             if (model) model.CrossFade(moving ? walk : idle, 0.2f);
             fall = body.isGrounded ? -1 : fall + gravity * Time.deltaTime;
             body.Move((move + Vector3.up * fall) * Time.deltaTime);
+        }
+
+        void LateUpdate()
+        {
+            if (!steering) return;
+            Grip(leftArm, steering.leftGrip, -1);
+            Grip(rightArm, steering.rightGrip, 1);
+        }
+
+        void Grip(Transform[] arm, Transform grip, float side)
+        {
+            Vector3 elbow = arm[0].position + (transform.right * side - transform.up) * 0.5f;
+            SampleTwoBoneIK.Solve(arm[0], arm[1], arm[2], grip.position, elbow);
         }
     }
 }

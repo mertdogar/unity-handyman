@@ -42,6 +42,8 @@ namespace Handyman
         public DriverInput Input { get; set; }
         public IReadOnlyList<VehicleWheel> Wheels => wheels;
         public float ForwardSpeed => Vector3.Dot(body.linearVelocity, transform.forward);
+        // Degrees the steering wheels are turned, positive to the right.
+        public float SteerAngle => steerAngle;
 
         public static float GripOf(Collider surface) => surface && surface.sharedMaterial ? surface.sharedMaterial.dynamicFriction : DefaultGrip;
 

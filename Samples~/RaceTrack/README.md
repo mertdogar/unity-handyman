@@ -22,11 +22,12 @@ What's here:
 | | |
 |---|---|
 | `Catalog.asset` | The kart, a vehicle placeable: place, move or remove it in Build mode. |
-| `Kart.prefab` | A `Vehicle` with four `VehicleWheel`s (front steer, rear drive and handbrake), a convex hull collider and a `PlayerDriver`, off until someone gets in. Its meshes are in `Kart Meshes.asset`. |
+| `Kart.prefab` | A `Vehicle` with four `VehicleWheel`s (front steer, rear drive and handbrake), a convex hull collider and a `PlayerDriver`, off until someone gets in. `SampleSteeringWheel` turns its steering wheel with the steering and marks the two grips the driver's hands hold. Its meshes are in `Kart Meshes.asset`. |
 | `Barbarian.prefab` | The walking character: a rigged KayKit Barbarian with Idle, Running_A and Sit_Floor_Idle clips on a legacy `Animation`. Its meshes and clips are in `Barbarian Meshes.asset`. |
 | `Road Style.asset` | Tarmac with white markings and red kerbs; `Tarmac Grip.asset` gives its roads more grip than the lawn. |
 | `Starter Layout.json` | A loop of curved roads, a straight shortcut meeting it at two T junctions, a track named "Garden Circuit" with its start line, and the kart parked on the start straight. |
 | `Scripts/RaceTrackDemo.cs` | The game's side of the integration: loading, and handing control between Build mode, walking and driving. |
-| `Scripts/SampleWalker.cs`, `SampleFollowCamera.cs` | A minimal character controller that plays the walk and idle clips and sits in a vehicle's `Seat` child while driving, and a camera that follows it or chases the kart, standing in for your own. |
+| `Scripts/SampleWalker.cs`, `SampleFollowCamera.cs` | A minimal character controller that plays the walk and idle clips and sits in a vehicle's `Seat` child while driving, its hands on the steering wheel's grips, and a camera that follows it or chases the kart, standing in for your own. |
+| `Scripts/SampleTwoBoneIK.cs` | Two-bone IK by the law of cosines: bends an arm so the wrist reaches a grip, the elbow turned towards a hint. |
 
 The Barbarian is from [KayKit Adventurers](https://kaylousberg.itch.io/kaykit-adventurers) by Kay Lousberg, CC0.
