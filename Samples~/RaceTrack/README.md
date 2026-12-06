@@ -27,7 +27,7 @@ What's here:
 | `Road Style.asset` | Tarmac with white markings and red kerbs; `Tarmac Grip.asset` gives its roads more grip than the lawn. |
 | `Starter Layout.json` | A loop of curved roads, a straight shortcut meeting it at two T junctions, a track named "Garden Circuit" with its start line, and the kart parked on the start straight. |
 | `Scripts/RaceTrackDemo.cs` | The game's side of the integration: loading, and handing control between Build mode, walking and driving. |
-| `Scripts/SampleWalker.cs`, `SampleFollowCamera.cs` | A minimal character controller that plays the walk and idle clips and sits in a vehicle's `Seat` child while driving, its hands on the steering wheel's grips and its feet on the pedals, and a camera that follows it or chases the kart, standing in for your own. |
+| `Scripts/SampleWalker.cs`, `SampleFollowCamera.cs` | A minimal character controller that plays the walk and idle clips, keeps its feet on the ground under them (dropping its hips on a step), and sits in a vehicle's `Seat` child while driving, its hands on the steering wheel's grips and its feet on the pedals, and a camera that follows it or chases the kart, standing in for your own. |
 | `Scripts/SampleTwoBoneIK.cs` | Two-bone IK by the law of cosines: bends an arm or leg so the wrist or ankle reaches its target, the elbow or knee turned towards a hint. |
 
 The Barbarian is from [KayKit Adventurers](https://kaylousberg.itch.io/kaykit-adventurers) by Kay Lousberg, CC0.

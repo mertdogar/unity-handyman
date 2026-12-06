@@ -237,6 +237,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 5143261173241805952, guid: 3dd8d7aeac98241b98a2b8fdf12f09f2, type: 3}
   m_PrefabInstance: {fileID: 1491381843}
   m_PrefabAsset: {fileID: 0}
+--- !u!4 &498200721 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8178305120396633617, guid: 3dd8d7aeac98241b98a2b8fdf12f09f2, type: 3}
+  m_PrefabInstance: {fileID: 1491381843}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &549799758 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5258105107224657528, guid: 3dd8d7aeac98241b98a2b8fdf12f09f2, type: 3}
@@ -323,6 +328,9 @@ MonoBehaviour:
   - {fileID: 1629149094}
   - {fileID: 723814869}
   - {fileID: 780109523}
+  hips: {fileID: 498200721}
+  stepUp: 0.3
+  stepDown: 0.3
 --- !u!143 &828182447
 CharacterController:
   m_ObjectHideFlags: 0
