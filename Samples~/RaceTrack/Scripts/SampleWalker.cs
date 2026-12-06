@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 namespace Handyman.Samples.RaceTrack
 {
     // A minimal character for walking to the kart: WASD or arrows, relative to the camera. It sits in the kart's seat
-    // while driving, with its hands on the steering wheel when the vehicle has one.
+    // while driving, with its hands on the steering wheel and its feet on the pedals when the vehicle has them.
     [RequireComponent(typeof(CharacterController))]
     public sealed class SampleWalker : MonoBehaviour
     {
@@ -17,9 +17,11 @@ namespace Handyman.Samples.RaceTrack
         public Vector3 sitOffset;
         [Tooltip("Shoulder, elbow and wrist.")]
         public Transform[] leftArm = new Transform[3], rightArm = new Transform[3];
+        [Tooltip("Hip, knee and ankle.")]
+        public Transform[] leftLeg = new Transform[3], rightLeg = new Transform[3];
 
         CharacterController body;
-        SampleSteeringWheel steering;
+        SampleKartControls controls;
         bool seated;
         float fall;
 
@@ -33,7 +35,7 @@ namespace Handyman.Samples.RaceTrack
         public void Sit(Transform seat)
         {
             seated = true;
-            steering = seat.GetComponentInParent<SampleSteeringWheel>();
+            controls = seat.GetComponentInParent<SampleKartControls>();
             body.enabled = false;
             transform.SetParent(seat, false);
             transform.SetLocalPositionAndRotation(sitOffset, Quaternion.identity);
@@ -46,7 +48,7 @@ namespace Handyman.Samples.RaceTrack
             transform.SetPositionAndRotation(at, Quaternion.Euler(0, transform.eulerAngles.y, 0));
             body.enabled = true;
             seated = false;
-            steering = null;
+            controls = null;
         }
 
         void Update()
@@ -74,15 +76,17 @@ namespace Handyman.Samples.RaceTrack
 
         void LateUpdate()
         {
-            if (!steering) return;
-            Grip(leftArm, steering.leftGrip, -1);
-            Grip(rightArm, steering.rightGrip, 1);
+            if (!controls) return;
+            Reach(leftArm, controls.leftGrip, transform.right * -1 - transform.up);
+            Reach(rightArm, controls.rightGrip, transform.right - transform.up);
+            Reach(leftLeg, controls.leftFoot, transform.up - transform.right * 0.3f);
+            Reach(rightLeg, controls.rightFoot, transform.up + transform.right * 0.3f);
         }
 
-        void Grip(Transform[] arm, Transform grip, float side)
+        // Bends a limb so its end reaches the target, the middle joint turned the given way.
+        static void Reach(Transform[] limb, Transform target, Vector3 bend)
         {
-            Vector3 elbow = arm[0].position + (transform.right * side - transform.up) * 0.5f;
-            SampleTwoBoneIK.Solve(arm[0], arm[1], arm[2], grip.position, elbow);
+            if (target) SampleTwoBoneIK.Solve(limb[0], limb[1], limb[2], target.position, limb[0].position + bend * 0.5f);
         }
     }
 }
