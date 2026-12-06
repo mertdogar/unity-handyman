@@ -31,6 +31,11 @@
       "displayName": "Furnished House",
       "description": "A three-room house with 26 furniture and plant placeables, a URP wall style, a walking character, and save/load. Requires URP.",
       "path": "Samples~/FurnishedHouse"
+    },
+    {
+      "displayName": "Race Track",
+      "description": "Curved roads with junctions, a named track and a parked car to get in and drive with a chase camera, a URP road style, and a walking character. Requires URP.",
+      "path": "Samples~/RaceTrack"
     }
   ]
 }

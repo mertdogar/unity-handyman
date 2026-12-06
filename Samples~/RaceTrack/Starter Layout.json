@@ -1,0 +1,292 @@
+{
+    "version": 7,
+    "nextId": 25,
+    "nodes": [
+        {
+            "id": "node-1",
+            "x": -6.0,
+            "y": -14.0,
+            "handlesBroken": false
+        },
+        {
+            "id": "node-2",
+            "x": 16.0,
+            "y": -14.0,
+            "handlesBroken": false
+        },
+        {
+            "id": "node-4",
+            "x": 28.0,
+            "y": -8.0,
+            "handlesBroken": false
+        },
+        {
+            "id": "node-6",
+            "x": 30.0,
+            "y": 6.0,
+            "handlesBroken": false
+        },
+        {
+            "id": "node-8",
+            "x": 24.0,
+            "y": 18.0,
+            "handlesBroken": false
+        },
+        {
+            "id": "node-10",
+            "x": 6.0,
+            "y": 24.0,
+            "handlesBroken": false
+        },
+        {
+            "id": "node-12",
+            "x": -10.0,
+            "y": 20.0,
+            "handlesBroken": false
+        },
+        {
+            "id": "node-14",
+            "x": -18.0,
+            "y": 6.0,
+            "handlesBroken": false
+        },
+        {
+            "id": "node-16",
+            "x": -16.0,
+            "y": -8.0,
+            "handlesBroken": false
+        },
+        {
+            "id": "node-20",
+            "x": 30.216732025146484,
+            "y": -1.283656120300293,
+            "handlesBroken": false
+        },
+        {
+            "id": "node-22",
+            "x": -18.120399475097656,
+            "y": -1.4785265922546387,
+            "handlesBroken": false
+        }
+    ],
+    "walls": [],
+    "roads": [
+        {
+            "id": "road-3",
+            "start": "node-1",
+            "end": "node-2",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": 3.8207204341888428,
+                "y": -0.7163850665092468
+            },
+            "endHandle": {
+                "x": -4.404086112976074,
+                "y": -0.777191698551178
+            }
+        },
+        {
+            "id": "road-5",
+            "start": "node-2",
+            "end": "node-4",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": 4.404086112976074,
+                "y": 0.777191698551178
+            },
+            "endHandle": {
+                "x": -2.5646016597747803,
+                "y": -3.6637165546417236
+            }
+        },
+        {
+            "id": "road-7",
+            "start": "node-4",
+            "end": "node-20",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": 1.2823009490966797,
+                "y": 1.8318581581115723
+            },
+            "endHandle": {
+                "x": -0.26442718505859375,
+                "y": -2.489518880844116
+            }
+        },
+        {
+            "id": "road-9",
+            "start": "node-6",
+            "end": "node-8",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": -0.6800203919410706,
+                "y": 4.420132637023926
+            },
+            "endHandle": {
+                "x": 3.5777089595794678,
+                "y": -2.683281660079956
+            }
+        },
+        {
+            "id": "road-11",
+            "start": "node-8",
+            "end": "node-10",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": -3.5777089595794678,
+                "y": 2.683281660079956
+            },
+            "endHandle": {
+                "x": 5.487987518310547,
+                "y": -0.32282280921936035
+            }
+        },
+        {
+            "id": "road-13",
+            "start": "node-10",
+            "end": "node-12",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": -5.487987518310547,
+                "y": 0.32282280921936035
+            },
+            "endHandle": {
+                "x": 4.29987096786499,
+                "y": 3.224903106689453
+            }
+        },
+        {
+            "id": "road-15",
+            "start": "node-12",
+            "end": "node-14",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": -4.29987096786499,
+                "y": -3.224903106689453
+            },
+            "endHandle": {
+                "x": 0.987729549407959,
+                "y": 4.609404563903809
+            }
+        },
+        {
+            "id": "road-17",
+            "start": "node-14",
+            "end": "node-22",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": -0.493865966796875,
+                "y": -2.3047022819519043
+            },
+            "endHandle": {
+                "x": -0.37346649169921875,
+                "y": 2.507157802581787
+            }
+        },
+        {
+            "id": "road-18",
+            "start": "node-16",
+            "end": "node-1",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": 2.0,
+                "y": -3.3333334922790527
+            },
+            "endHandle": {
+                "x": -3.8207204341888428,
+                "y": 0.7163850665092468
+            }
+        },
+        {
+            "id": "road-21",
+            "start": "node-20",
+            "end": "node-6",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": 0.26442909240722656,
+                "y": 2.489518880844116
+            },
+            "endHandle": {
+                "x": 0.3400115966796875,
+                "y": -2.210066318511963
+            }
+        },
+        {
+            "id": "road-23",
+            "start": "node-22",
+            "end": "node-16",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": 0.37346649169921875,
+                "y": -2.507157802581787
+            },
+            "endHandle": {
+                "x": -1.0,
+                "y": 1.6666669845581055
+            }
+        },
+        {
+            "id": "road-24",
+            "start": "node-20",
+            "end": "node-22",
+            "style": "",
+            "width": 8.0,
+            "startHandle": {
+                "x": 0.0,
+                "y": 0.0
+            },
+            "endHandle": {
+                "x": 0.0,
+                "y": 0.0
+            }
+        }
+    ],
+    "objects": [
+        {
+            "id": "object-25",
+            "placeable": "race-car",
+            "x": 2.0,
+            "y": -14.0,
+            "elevation": 0.0,
+            "rotation": 90.0,
+            "scale": {
+                "x": 1.0,
+                "y": 1.0,
+                "z": 1.0
+            },
+            "data": []
+        }
+    ],
+    "rooms": [],
+    "tracks": [
+        {
+            "id": "track-19",
+            "name": "Garden Circuit",
+            "route": [
+                "road-3",
+                "road-5",
+                "road-7",
+                "road-21",
+                "road-9",
+                "road-11",
+                "road-13",
+                "road-15",
+                "road-17",
+                "road-23",
+                "road-18"
+            ],
+            "startLine": 12.026193618774414
+        }
+    ]
+}
