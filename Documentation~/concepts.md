@@ -48,6 +48,7 @@ flowchart LR
 
 - A **node** is a point on the floor. A **wall** is a straight segment between two nodes, with its own thickness, height and optional style. Walls that share a node are connected.
 - A **road** is a flat strip between two nodes, with its own width and optional road style. A node joins walls or roads, never both ([ADR 0002](adr/0002-roads-have-their-own-nodes.md)), so a road can't end on a wall's node and a wall can't end on a road's node. Roads don't split walls or each other, and they never change what the walls enclose.
+- Each end of a road has a **handle**: the direction and reach with which the road leaves its node. The road is a cubic Bézier curve through its two nodes and handles; a road with no handles is straight. Handles belong to road ends, not nodes, so at a T junction a road can run straight through while a branch meets it at an angle. Where exactly two roads meet, setting one handle mirrors the other so the road runs smoothly through, unless the node's handles are **broken** (`Node.HandlesBroken`). A road can't bend tighter than half its width, or its mesh would fold over itself.
 - An **opening** (a window or a door) is a hole owned by one wall. It's described by its offset along the wall, width, height and, for windows, sill height. Removing the wall removes its openings.
 - A **placed object** is one instance of a catalog **placeable**, with a floor position, elevation, yaw rotation and per-axis scale.
 - Walls, openings and placed objects can carry [game data](integration-patterns.md#store-your-own-data-on-walls-and-objects): your own string values.
@@ -112,7 +113,7 @@ Commands create ids from a counter in the layout (`wall-3`, `door-4`, `object-12
 - **Walls** become one mesh each, with a box collider per solid piece (the parts around the openings). A wall is rebuilt only when its ends, size, style, openings or a junction at either end changes.
 - **Windows** are glass and a sill (or your window model), with a collider that always blocks.
 - **Doors** are a leaf on a hinge (or your models). Each door has a trigger collider for picking and a blocking collider that turns off only once the door is fully open.
-- **Roads** become one flat mesh each (surface, dashed centre line and an edge strip each side, all within the road's width) with one box collider on the floor. A road is rebuilt only when its ends, width or style change. Where roads meet at an angle they simply overlap or leave a wedge for now; junction surfaces are still to come.
+- **Roads** become one flat mesh each that follows the curve (surface, dashed centre line and an edge strip each side, all within the road's width), with a mesh collider on the surface. A road is rebuilt only when its ends, handles, width or style change. Where roads meet at an angle they simply overlap or leave a wedge for now; junction surfaces are still to come.
 - **Placed objects** are your prefabs. Moving, turning, scaling or raising one only updates its transform, so components and state on it survive.
 
 Every built GameObject has a `LayoutElement` with its kind and id, so a raycast can tell what it hit. `Spawned` and `Despawning` report elements as they're built and destroyed, and `Rebuilt` fires once the scene matches.
@@ -127,9 +128,9 @@ In Build mode the controller reads input through Input System actions and turns 
 
 | Tool | Click does | Command |
 |---|---|---|
-| Select | picks a wall, opening, node or object; drag moves it | `MoveWall`, `MoveNode`, `SetOpening`, `SetObjectTransform` |
+| Select | picks a wall, opening, node, road or object; drag moves it; a selected road node shows its roads' handles to drag | `MoveWall`, `MoveNode`, `SetOpening`, `SetObjectTransform`, `SetRoadHandle` |
 | Wall | adds a corner | `AddWall` |
-| Road | adds a bend; ending on a road ends the chain | `AddRoad` |
+| Road | adds a point the road curves smoothly through (Shift: a straight road); ending on a road ends the chain | `AddRoad` |
 | Window / Door | cuts an opening where you point | `AddOpening` |
 | Object | places the chosen placeable | `PlaceObject` |
 

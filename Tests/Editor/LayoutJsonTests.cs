@@ -34,7 +34,7 @@ namespace Handyman.Tests
         [Test]
         public void SavedFileIsVersioned()
         {
-            StringAssert.Contains("\"version\": 5", LayoutJson.ToJson(new Layout()));
+            StringAssert.Contains("\"version\": 6", LayoutJson.ToJson(new Layout()));
         }
 
         [Test]
@@ -68,8 +68,8 @@ namespace Handyman.Tests
         [Test]
         public void OtherVersionsAreRefused()
         {
-            var e = Assert.Throws<LayoutException>(() => LayoutJson.FromJson("{\"version\": 6}"));
-            StringAssert.Contains("version 6", e.Message);
+            var e = Assert.Throws<LayoutException>(() => LayoutJson.FromJson("{\"version\": 7}"));
+            StringAssert.Contains("version 7", e.Message);
         }
 
         [Test]
@@ -97,7 +97,7 @@ namespace Handyman.Tests
             Assert.AreEqual(0f, o.Elevation);
             Assert.AreEqual(90f, o.Rotation);
             Assert.AreEqual(1, layout.Walls.Single().Openings.Count);
-            StringAssert.Contains("\"version\": 5", LayoutJson.ToJson(layout));
+            StringAssert.Contains("\"version\": 6", LayoutJson.ToJson(layout));
         }
 
         [Test]

@@ -116,8 +116,8 @@ namespace Handyman
         float gridStep, gridBuiltRadius;
         Color gridBuiltColor;
         float placeRotation;
-        enum Drag { None, Node, Wall, Opening, Object }
-        Drag drag; bool dragMoved; Vector2 dragOrigin, dragOffset; Vector2 pressScreen; LayoutCommand dragCommand;
+        enum Drag { None, Node, Handle, Wall, Opening, Object }
+        Drag drag; bool dragMoved; Vector2 dragOrigin, dragOffset; Vector2 pressScreen; LayoutCommand dragCommand; string dragRoad;
 
         Transform handles;
         MaterialPropertyBlock block;
@@ -449,11 +449,11 @@ namespace Handyman
             if (down)
             {
                 pressScreen = screen; dragMoved = false; dragOrigin = ground; dragCommand = null;
-                var picked = Pick(ray, ro, rd, out var wallHit);
+                var picked = Pick(ray, ro, rd, out var wallHit, out dragRoad);
                 Select(picked);
                 drag = picked.Kind switch
                 {
-                    SelectionKind.Node => Drag.Node,
+                    SelectionKind.Node => dragRoad != null ? Drag.Handle : Drag.Node,
                     SelectionKind.Wall => Drag.Wall,
                     SelectionKind.Opening => Drag.Opening,
                     SelectionKind.PlacedObject => Drag.Object,
@@ -494,6 +494,11 @@ namespace Handyman
                     var target = SnapPoint(ground, null, fine, n, Layout.RoadsAt(n).Any());
                     return new MoveNode(n.Id, target, connect: final);
                 }
+                case Drag.Handle:
+                {
+                    var n = History.Committed.GetNode(Selection.Id);
+                    return new SetRoadHandle(dragRoad, n.Id, ground - n.Position, n.HandlesBroken || input.Held("Command"));
+                }
                 case Drag.Wall:
                     return new MoveWall(Selection.Id, Snap(ground) - Snap(dragOrigin));
                 case Drag.Opening:
@@ -520,21 +525,24 @@ namespace Handyman
         static string Key(LayoutCommand c) => c switch
         {
             MoveNode m => $"node {m.NodeId} {m.To}",
+            SetRoadHandle m => $"handle {m.RoadId} {m.NodeId} {m.Handle} {m.Broken}",
             MoveWall m => $"wall {m.WallId} {m.Delta}",
             SetOpening m => $"opening {m.OpeningId} {m.Shape.Offset}",
             SetObjectTransform m => $"object {m.ObjectId} {m.Position} {m.Rotation}",
             _ => null,
         };
 
-        Selection Pick(Ray ray, Vector3 ro, Vector3 rd, out WallHit? wallHit)
+        // `road` is set when a road's handle at the picked node was hit.
+        Selection Pick(Ray ray, Vector3 ro, Vector3 rd, out WallHit? wallHit, out string road)
         {
+            road = null;
             wallHit = HitWall(ro, rd);
             float wallWorld = wallHit != null ? Vector3.Distance(ray.origin, view.transform.TransformPoint(ro + rd * wallHit.Value.distance)) : float.MaxValue;
             foreach (var h in Physics.RaycastAll(ray, 1000).OrderBy(h => h.distance))
             {
                 if (h.distance > wallWorld + 0.01f) break;
                 var handle = h.collider.GetComponent<NodeHandle>();
-                if (handle) return new Selection(SelectionKind.Node, handle.Id);
+                if (handle) { road = handle.RoadId; return new Selection(SelectionKind.Node, handle.Id); }
                 var el = h.collider.GetComponentInParent<LayoutElement>();
                 if (el && el.Kind == LayoutElementKind.PlacedObject && el.transform.IsChildOf(view.transform)) return new Selection(SelectionKind.PlacedObject, el.Id);
                 if (el && el.Kind == LayoutElementKind.Road && el.transform.IsChildOf(view.transform)) return new Selection(SelectionKind.Road, el.Id);
@@ -545,13 +553,14 @@ namespace Handyman
             return opening != null ? new Selection(SelectionKind.Opening, opening.Id) : new Selection(SelectionKind.Wall, hit.wall.Id);
         }
 
-        // The Wall and Road tools: click to start, then click each corner.
+        // The Wall and Road tools: click to start, then click each corner. Roads snap to the grid at any angle and curve
+        // through each point; Shift (`free`) lays a straight one.
         void DrawTool(Vector2 ground, bool down, bool free, bool overUI)
         {
             if (input.Pressed("Orbit") && drawStart != null) { drawStart = null; ClearPreview(); return; }
             if (overUI) { ClearPreview(); return; }
             bool road = Tool == BuildTool.Road;
-            Vector2 p = SnapPoint(ground, drawStart, free, null, road);
+            Vector2 p = road ? SnapPoint(ground, null, false, null, true) : SnapPoint(ground, drawStart, free, null);
             drawEnd = p;
             var style = view.DefaultStyle;
             float thickness = style ? style.thickness : 0.2f, height = style ? style.height : 2.7f;
@@ -563,8 +572,8 @@ namespace Handyman
                 if (down) drawStart = p;
                 return;
             }
-            LayoutCommand add = road ? new AddRoad(drawStart.Value, p, width) : new AddWall(drawStart.Value, p, thickness, height);
-            if (!down) { if (!Preview(add, $"add {Tool} {drawStart} {p}")) ClearPreview(); return; }
+            LayoutCommand add = road ? new AddRoad(drawStart.Value, p, width, smooth: !free) : new AddWall(drawStart.Value, p, thickness, height);
+            if (!down) { if (!Preview(add, $"add {Tool} {drawStart} {p} {free}")) ClearPreview(); return; }
             if (Vector2.Distance(drawStart.Value, p) < (road ? Layout.MinRoadLength : Layout.MinWallLength)) return;
             previewKey = null;
             if (!Run(add)) return;
@@ -682,7 +691,7 @@ namespace Handyman
                 roadsShown = Layout.RoadsAt(roadNode);
             else if (Selection.Kind == SelectionKind.Road && Layout.Roads.FirstOrDefault(r => r.Id == Selection.Id) is { } road)
                 roadsShown = new[] { road };
-            foreach (var r in roadsShown) AddMeasurement((r.Start.Position + r.End.Position) / 2, 0.2f, r.Length);
+            foreach (var r in roadsShown) AddMeasurement(r.PointAt(0.5f), 0.2f, r.Length);
         }
 
         void LabelRooms()
@@ -821,6 +830,27 @@ namespace Handyman
                     t.gameObject.AddComponent<NodeHandle>().Id = n.Id;
                     Tint(t.GetComponent<Renderer>(), sel ? highlight : gap ? gapColor : handleColor);
                 }
+                if (Selection.Kind == SelectionKind.Node && Layout.Nodes.FirstOrDefault(n => n.Id == Selection.Id) is { } at)
+                    foreach (var r in Layout.RoadsAt(at))
+                    {
+                        Vector2 control = r.Start == at ? r.StartControl : r.EndControl, d = control - at.Position;
+                        var knob = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+                        knob.name = $"{r.Id} handle";
+                        knob.SetParent(handles, false);
+                        knob.localPosition = new Vector3(control.x, 0.25f, control.y);
+                        knob.localScale = Vector3.one * 0.3f;
+                        var h = knob.gameObject.AddComponent<NodeHandle>();
+                        h.Id = at.Id;
+                        h.RoadId = r.Id;
+                        Tint(knob.GetComponent<Renderer>(), highlight);
+                        var stem = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+                        Destroy(stem.GetComponent<Collider>());
+                        stem.SetParent(handles, false);
+                        stem.localPosition = new Vector3((at.Position.x + control.x) / 2, 0.25f, (at.Position.y + control.y) / 2);
+                        if (d != Vector2.zero) stem.localRotation = Quaternion.LookRotation(new Vector3(d.x, 0, d.y));
+                        stem.localScale = new Vector3(0.05f, 0.05f, d.magnitude);
+                        Tint(stem.GetComponent<Renderer>(), highlight);
+                    }
             }
             if (Active && Selection.Kind is SelectionKind.Wall or SelectionKind.Opening or SelectionKind.PlacedObject or SelectionKind.Road)
                 foreach (var el in view.GetComponentsInChildren<LayoutElement>())

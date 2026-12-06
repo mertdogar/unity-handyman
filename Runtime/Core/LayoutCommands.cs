@@ -134,16 +134,19 @@ namespace Handyman
     }
 
     // Ends that land exactly on a road's node reuse it; an end on a wall's node is refused. Ends never split a road or wall.
+    // A straight road has no handles. A smooth one sets the handles at each end that meets exactly one other road in line
+    // with it, so the roads curve through that node.
     public sealed class AddRoad : LayoutCommand
     {
         public readonly Vector2 From, To;
         public readonly float Width;
         public readonly string StyleId;
+        public readonly bool Smooth;
         public string RoadId { get; private set; }
 
-        public AddRoad(Vector2 from, Vector2 to, float width, string styleId = null)
+        public AddRoad(Vector2 from, Vector2 to, float width, string styleId = null, bool smooth = false)
         {
-            From = from; To = to; Width = width; StyleId = styleId;
+            From = from; To = to; Width = width; StyleId = styleId; Smooth = smooth;
         }
 
         internal override void Apply(Layout layout)
@@ -152,8 +155,47 @@ namespace Handyman
             if (Width <= 0) throw new LayoutException("A road needs a positive width");
             var a = layout.FindNode(From, Layout.Epsilon) ?? layout.AddNode(From);
             var b = layout.FindNode(To, Layout.Epsilon) ?? layout.AddNode(To);
-            RoadId = layout.AddRoad(a, b, Width, StyleId).Id;
+            var road = layout.AddRoad(a, b, Width, StyleId);
+            RoadId = road.Id;
+            if (Smooth)
+                foreach (var (n, far) in new[] { (a, b), (b, a) })
+                {
+                    var others = layout.RoadsAt(n).Where(r => r != road).ToList();
+                    if (others.Count != 1) continue;
+                    var other = others[0];
+                    var otherFar = other.Start == n ? other.End : other.Start;
+                    float reach = Mathf.Min(Vector2.Distance(n.Position, far.Position), Vector2.Distance(n.Position, otherFar.Position)) / 3;
+                    var handle = (far.Position - otherFar.Position).normalized * reach;
+                    road.SetHandle(n, handle);
+                    other.SetHandle(n, -handle);
+                    n.HandlesBroken = false;
+                }
             ValidateAround(layout, a, b);
+        }
+    }
+
+    // Sets a road's handle at one of its nodes. Where exactly two roads meet there and the node's handles aren't broken,
+    // the other road's handle follows, mirrored, so the road runs smoothly through.
+    public sealed class SetRoadHandle : LayoutCommand
+    {
+        public readonly string RoadId, NodeId;
+        public readonly Vector2 Handle;
+        public readonly bool Broken;
+
+        public SetRoadHandle(string roadId, string nodeId, Vector2 handle, bool broken = false)
+        {
+            RoadId = roadId; NodeId = nodeId; Handle = handle; Broken = broken;
+        }
+
+        internal override void Apply(Layout layout)
+        {
+            var road = layout.GetRoad(RoadId);
+            var n = layout.GetNode(NodeId);
+            road.SetHandle(n, Handle);
+            n.HandlesBroken = Broken;
+            var others = layout.RoadsAt(n).Where(r => r != road).ToList();
+            if (others.Count == 1 && !Broken) others[0].SetHandle(n, -Handle);
+            ValidateAround(layout, n);
         }
     }
 
