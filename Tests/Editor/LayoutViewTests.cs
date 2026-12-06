@@ -477,7 +477,7 @@ namespace Handyman.Tests
             Assert.AreSame(first, view.GetInstance(a));
             Assert.AreSame(second, view.GetInstance(b));
 
-            H.Execute(new MoveNode(H.Layout.GetRoad(b).End.Id, new Vector2(12, 10)));
+            H.Execute(new MoveNode(H.Layout.GetRoad(b).End.Id, new Vector2(10, 12)));
             Assert.AreSame(first, view.GetInstance(a));
             Assert.AreNotSame(second, view.GetInstance(b));
 
@@ -507,6 +507,93 @@ namespace Handyman.Tests
             Assert.IsFalse(Hits(mid - left * 3.3f));
             var bounds = view.GetInstance(a).GetComponent<MeshFilter>().sharedMesh.bounds;
             Assert.Less(bounds.min.z, -3.5f, "the mesh follows the bend");
+        }
+
+        // Every point on every road's surface, sampled along it and across it, is covered by exactly one road or junction collider.
+        void AssertCoveredOnce()
+        {
+            Physics.SyncTransforms();
+            foreach (var r in H.Layout.Roads)
+                for (int k = 0; k < 40; k++)
+                {
+                    float u = (k + 0.37f) / 40;
+                    Vector2 p = r.PointAt(u), left = Vector2.Perpendicular(r.TangentAt(u).normalized);
+                    foreach (float x in new[] { -0.9f, -0.45f, 0, 0.45f, 0.9f })
+                    {
+                        var q = p + left * x * r.Width / 2;
+                        var hits = Physics.RaycastAll(new Vector3(q.x, 10, q.y), Vector3.down, 20)
+                            .Select(h => h.collider.GetComponentInParent<LayoutElement>()).Where(e => e && e.Kind is LayoutElementKind.Road or LayoutElementKind.Junction).ToList();
+                        Assert.AreEqual(1, hits.Count, $"{r.Id} at {u:0.00}, {x}: {string.Join(", ", hits.Select(e => e.Id))}");
+                    }
+                }
+        }
+
+        [Test]
+        public void ATJunctionIsOneSurfaceWithNoGapsOrOverlaps()
+        {
+            H.Execute(new AddRoad(Vector2.zero, new Vector2(20, 0), 6));
+            H.Execute(new AddRoad(new Vector2(10, 0), new Vector2(10, 10), 4));
+            var node = H.Layout.FindNode(new Vector2(10, 0), Layout.Epsilon);
+            var junction = Elements(LayoutElementKind.Junction).Single();
+            Assert.AreEqual(node.Id, junction.Id);
+            Assert.AreSame(junction.gameObject, view.GetInstance(node.Id));
+            Assert.AreEqual(1, junction.GetComponents<Collider>().Length);
+            Assert.AreEqual(1, junction.GetComponent<MeshRenderer>().sharedMaterials.Length, "no markings on a junction");
+            AssertCoveredOnce();
+        }
+
+        [Test]
+        public void AnXJunctionIsOneSurfaceWithNoGapsOrOverlaps()
+        {
+            H.Execute(new AddRoad(Vector2.zero, new Vector2(20, 0), 6));
+            H.Execute(new AddRoad(new Vector2(10, -10), new Vector2(10, 0), 6));
+            H.Execute(new AddRoad(new Vector2(10, 0), new Vector2(10, 10), 6));
+            Assert.AreEqual(1, Elements(LayoutElementKind.Junction).Length);
+            AssertCoveredOnce();
+        }
+
+        [Test]
+        public void AJunctionOnACurvedRoadHasNoGapsOrOverlaps()
+        {
+            H.Execute(new AddRoad(Vector2.zero, new Vector2(20, 0), 6));
+            H.Execute(new AddRoad(new Vector2(20, 0), new Vector2(30, 20), 6, smooth: true));
+            var at = H.Layout.Roads[0].PointAt(0.6f);
+            H.Execute(new AddRoad(at, at + new Vector2(-4, -12), 6));
+            Assert.AreEqual(1, Elements(LayoutElementKind.Junction).Length);
+            AssertCoveredOnce();
+        }
+
+        [Test]
+        public void ASharpCornerIsFilledWithoutOverlaps()
+        {
+            H.Execute(new AddRoad(Vector2.zero, new Vector2(10, 0), 6));
+            H.Execute(new AddRoad(new Vector2(10, 0), new Vector2(10, 10), 6));
+            Assert.AreEqual(1, Elements(LayoutElementKind.Junction).Length);
+            AssertCoveredOnce();
+        }
+
+        [Test]
+        public void RoadsRunningSmoothlyThroughANodeNeedNoJunction()
+        {
+            H.Execute(new AddRoad(Vector2.zero, new Vector2(10, 0), 6));
+            H.Execute(new AddRoad(new Vector2(10, 0), new Vector2(20, 5), 6, smooth: true));
+            H.Execute(new AddRoad(new Vector2(30, 0), new Vector2(40, 0), 6));
+            H.Execute(new AddRoad(new Vector2(40, 0), new Vector2(50, 0), 6));
+            Assert.IsEmpty(Elements(LayoutElementKind.Junction));
+            AssertCoveredOnce();
+        }
+
+        [Test]
+        public void AJunctionGoesWhenItsBranchIsRemovedAndComesBackOnUndo()
+        {
+            H.Execute(new AddRoad(Vector2.zero, new Vector2(20, 0), 6));
+            var branch = H.Execute(new AddRoad(new Vector2(10, 0), new Vector2(10, 10), 6)).RoadId;
+            H.Execute(new RemoveRoad(branch));
+            Assert.IsEmpty(Elements(LayoutElementKind.Junction));
+            AssertCoveredOnce();
+            H.Undo();
+            Assert.AreEqual(1, Elements(LayoutElementKind.Junction).Length);
+            AssertCoveredOnce();
         }
 
         [Test]

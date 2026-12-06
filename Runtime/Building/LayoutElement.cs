@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace Handyman
 {
-    public enum LayoutElementKind { Wall, Opening, PlacedObject, Road }
+    // A Junction is the surface where roads meet at a node; its Id is the node's.
+    public enum LayoutElementKind { Wall, Opening, PlacedObject, Road, Junction }
 
     // Marks a built GameObject with the layout element it shows, so raycasts can find what was hit.
     [DisallowMultipleComponent]

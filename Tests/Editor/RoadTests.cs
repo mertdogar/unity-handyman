@@ -179,6 +179,113 @@ namespace Handyman.Tests
             StringAssert.Contains("walls and roads", Assert.Throws<LayoutException>(() => LayoutJson.FromJson(json)).Message);
         }
 
+        // ---------- joins, splits and crossings ----------
+
+        [Test]
+        public void EndingMidRoadSplitsItKeepingItsWidthAndStyle()
+        {
+            var main = Road(0, 0, 20, 0, 8, "tarmac");
+            Road(10, 0, 10, 10);
+            Assert.AreEqual(3, L.Roads.Count);
+            Assert.AreEqual(4, L.Nodes.Count);
+            var n = NodeAt(10, 0);
+            Assert.AreEqual(3, L.RoadsAt(n).Count());
+            var halves = L.RoadsAt(n).Where(r => r.Id != L.Roads.Last().Id).ToList();
+            Assert.AreSame(n, L.GetRoad(main).End);
+            foreach (var half in halves)
+            {
+                Assert.AreEqual(8f, half.Width);
+                Assert.AreEqual("tarmac", half.StyleId);
+                Assert.AreEqual(Vector2.zero, half.StartHandle, "a straight road's halves stay straight");
+                Assert.AreEqual(Vector2.zero, half.EndHandle);
+                Assert.AreEqual(10f, half.Length, 1e-3);
+            }
+        }
+
+        [Test]
+        public void SplittingACurvedRoadKeepsItsCurve()
+        {
+            var a = Road(0, 0, 20, 0);
+            Road(20, 0, 20, 20, smooth: true);
+            var original = L.Clone().GetRoad(a);
+            var at = original.PointAt(0.3f);
+            Road(at.x, at.y, at.x - 5, at.y + 10);
+            var halves = L.Roads.Where(r => r.Id != L.Roads.Last().Id && !r.Touches(NodeAt(20, 20))).ToList();
+            Assert.AreEqual(2, halves.Count);
+            Assert.AreEqual(original.Length, halves.Sum(r => r.Length), 1e-2);
+            foreach (var half in halves)
+                for (float u = 0; u <= 1; u += 0.05f)
+                {
+                    var p = half.PointAt(u);
+                    Assert.Less(Vector2.Distance(p, original.PointAt(original.Nearest(p))), 1e-3f, $"{half.Id} at {u}");
+                }
+            var n = NodeAt(at.x, at.y);
+            Assert.AreEqual(-1f, Vector2.Dot(halves[0].HandleAt(n).normalized, halves[1].HandleAt(n).normalized), 1e-4, "the halves stay in line");
+        }
+
+        [Test]
+        public void SplitsAndJoinsUndoAndRedo()
+        {
+            Road(0, 0, 20, 0);
+            var before = LayoutTests.Describe(L);
+            Road(10, 0, 10, 10);
+            var after = LayoutTests.Describe(L);
+            h.Undo();
+            Assert.AreEqual(before, LayoutTests.Describe(L));
+            h.Redo();
+            Assert.AreEqual(after, LayoutTests.Describe(L));
+        }
+
+        [Test]
+        public void MovingARoadNodeOntoAnotherRoadSplitsIt()
+        {
+            Road(0, 0, 20, 0);
+            var b = Road(10, 5, 10, 15);
+            var moved = h.Execute(new MoveNode(L.GetRoad(b).Start.Id, new Vector2(10, 0)));
+            Assert.AreEqual(3, L.Roads.Count);
+            Assert.AreEqual(3, L.RoadsAt(L.GetNode(moved.ResultNodeId)).Count());
+            Assert.AreSame(L.GetNode(moved.ResultNodeId), L.GetRoad(b).Start);
+        }
+
+        [Test]
+        public void ARoadCrossingAnotherWithoutANodeIsRefused()
+        {
+            Road(0, 0, 20, 0);
+            StringAssert.Contains("cross", Refusal(new AddRoad(new Vector2(10, -5), new Vector2(10, 5), 6)));
+            var b = Road(10, 5, 10, 15);
+            StringAssert.Contains("cross", Refusal(new MoveNode(L.GetRoad(b).Start.Id, new Vector2(10, -5))));
+            var c = Road(0, 20, 20, 20, width: 1);
+            StringAssert.Contains("cross", Refusal(new SetRoadHandle(c, L.GetRoad(c).Start.Id, new Vector2(5, -40))));
+        }
+
+        [Test]
+        public void AnXIsDrawnToTheOtherRoadAndOnFromThere()
+        {
+            Road(0, 0, 20, 0);
+            Road(10, -10, 10, 0);
+            Road(10, 0, 10, 10);
+            Assert.AreEqual(4, L.RoadsAt(NodeAt(10, 0)).Count());
+            Assert.AreEqual(5, L.Nodes.Count);
+        }
+
+        [Test]
+        public void RoadsEndingOnAnotherRoadWithoutANodeDontCross()
+        {
+            Road(0, 0, 20, 0);
+            var b = Road(10, 5, 10, 15);
+            h.Execute(new MoveNode(L.GetRoad(b).Start.Id, new Vector2(10, 0), connect: false));
+            Assert.AreEqual(2, L.Roads.Count);
+        }
+
+        [Test]
+        public void AFileWithCrossingRoadsIsRefused()
+        {
+            var json = string.Join("", "{'version':6,'nextId':6,",
+                "'nodes':[{'id':'node-1','x':0,'y':0},{'id':'node-2','x':20,'y':0},{'id':'node-3','x':10,'y':-5},{'id':'node-4','x':10,'y':5}],",
+                "'roads':[{'id':'road-5','start':'node-1','end':'node-2','width':6},{'id':'road-6','start':'node-3','end':'node-4','width':6}]}").Replace('\'', '"');
+            StringAssert.Contains("cross", Assert.Throws<LayoutException>(() => LayoutJson.FromJson(json)).Message);
+        }
+
         // ---------- handles ----------
 
         [Test]

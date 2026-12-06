@@ -547,6 +547,7 @@ namespace Handyman
                 var el = h.collider.GetComponentInParent<LayoutElement>();
                 if (el && el.Kind == LayoutElementKind.PlacedObject && el.transform.IsChildOf(view.transform)) return new Selection(SelectionKind.PlacedObject, el.Id);
                 if (el && el.Kind == LayoutElementKind.Road && el.transform.IsChildOf(view.transform)) return new Selection(SelectionKind.Road, el.Id);
+                if (el && el.Kind == LayoutElementKind.Junction && el.transform.IsChildOf(view.transform)) return new Selection(SelectionKind.Node, el.Id);
             }
             if (wallHit == null) return Selection.None;
             var hit = wallHit.Value;
@@ -584,8 +585,8 @@ namespace Handyman
             if (joins) Say(road ? joinedRoadMessage : joinedWallMessage);
         }
 
-        // Snap order: an existing node of the same kind (wall or road), then the grid (axis-locked to `start`), then,
-        // for walls, onto a wall's centreline.
+        // Snap order: an existing node of the same kind (wall or road), then the grid (axis-locked to `start`), then
+        // onto a wall's centreline, or for roads onto the curve of the road under the point.
         Vector2 SnapPoint(Vector2 raw, Vector2? start, bool free, Node exclude, bool road = false)
         {
             var node = Layout.Nodes.Where(n => n != exclude && Layout.RoadsAt(n).Any() == road && Vector2.Distance(n.Position, raw) <= nodeSnapRadius)
@@ -597,7 +598,7 @@ namespace Handyman
                 Vector2 d = p - start.Value;
                 p = Mathf.Abs(d.x) >= Mathf.Abs(d.y) ? new Vector2(p.x, start.Value.y) : new Vector2(start.Value.x, p.y);
             }
-            if (road) return p;
+            if (road) return Layout.FindRoadInterior(p, 0, out float t, exclude) is { } r ? r.PointAt(t) : p;
             var wall = Layout.FindWallInterior(p, 0.15f, out float along, exclude);
             return wall != null ? wall.PointAt(along) : p;
         }

@@ -106,6 +106,24 @@ namespace Handyman
             return u * u * u * Start.Position + 3 * u * u * t * StartControl + 3 * u * t * t * EndControl + t * t * t * End.Position;
         }
 
+        // The t of the point on the curve nearest p.
+        public float Nearest(Vector2 p)
+        {
+            float best = 0, bestD = float.MaxValue;
+            for (int i = 0; i <= Samples; i++)
+            {
+                float t = (float)i / Samples, d = (PointAt(t) - p).sqrMagnitude;
+                if (d < bestD) { best = t; bestD = d; }
+            }
+            float lo = Mathf.Max(0, best - 1f / Samples), hi = Mathf.Min(1, best + 1f / Samples);
+            for (int i = 0; i < 40; i++)
+            {
+                float a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3;
+                if ((PointAt(a) - p).sqrMagnitude < (PointAt(b) - p).sqrMagnitude) hi = b; else lo = a;
+            }
+            return (lo + hi) / 2;
+        }
+
         // The derivative at t: the direction of travel, scaled.
         public Vector2 TangentAt(float t)
         {
@@ -241,6 +259,22 @@ namespace Handyman
             return best;
         }
 
+        // The road whose surface passes within `margin` of p, away from its ends; t is the nearest point on its curve.
+        public Road FindRoadInterior(Vector2 p, float margin, out float t, Node exclude = null)
+        {
+            Road best = null; t = 0; float bestD = float.MaxValue;
+            foreach (var r in roads)
+            {
+                if (exclude != null && r.Touches(exclude)) continue;
+                float u = r.Nearest(p);
+                var q = r.PointAt(u);
+                float d = Vector2.Distance(p, q);
+                if (Vector2.Distance(q, r.Start.Position) <= Epsilon || Vector2.Distance(q, r.End.Position) <= Epsilon || d > r.Width / 2 + margin || d >= bestD) continue;
+                best = r; bestD = d; t = u;
+            }
+            return best;
+        }
+
         public Layout Clone()
         {
             var c = new Layout { nextId = nextId };
@@ -297,14 +331,37 @@ namespace Handyman
 
         internal Node AddNode(Vector2 p) { var n = new Node(NewId("node"), p); nodes.Add(n); return n; }
 
-        // The node at p: an existing node, a new node splitting a wall's interior, or a new free node.
-        internal Node ResolvePoint(Vector2 p)
+        // The node at p: an existing node, a new node splitting a wall's (or for a road, a road's) interior, or a new free node.
+        internal Node ResolvePoint(Vector2 p, bool road = false)
         {
             var n = FindNode(p, Epsilon);
             if (n != null) return n;
+            if (road) return SplitRoadAt(p) ?? AddNode(p);
             var w = FindWallInterior(p, 0, out float along);
             if (w != null && w.Across(p) <= Epsilon) return SplitWall(w, along);
             return AddNode(p);
+        }
+
+        // A new node splitting the road whose curve passes through p, or null.
+        internal Node SplitRoadAt(Vector2 p, Node exclude = null)
+        {
+            var r = FindRoadInterior(p, 0, out float t, exclude);
+            return r != null && Vector2.Distance(r.PointAt(t), p) <= Epsilon ? SplitRoad(r, t) : null;
+        }
+
+        // Both halves keep the curve exactly (de Casteljau at t), the width and the style. A straight road's halves stay straight.
+        internal Node SplitRoad(Road r, float t)
+        {
+            Vector2 p0 = r.Start.Position, p3 = r.End.Position;
+            Vector2 a = Vector2.Lerp(p0, r.StartControl, t), b = Vector2.Lerp(r.StartControl, r.EndControl, t), c = Vector2.Lerp(r.EndControl, p3, t);
+            Vector2 ab = Vector2.Lerp(a, b, t), bc = Vector2.Lerp(b, c, t);
+            var n = AddNode(Vector2.Lerp(ab, bc, t));
+            bool straight = r.StartHandle == Vector2.zero && r.EndHandle == Vector2.zero;
+            var second = new Road(NewId("road"), n, r.End, r.Width, r.StyleId, straight ? default : bc - n.Position, straight ? default : c - p3);
+            if (!straight) { r.StartHandle = a - p0; r.EndHandle = ab - n.Position; }
+            r.End = n;
+            roads.Add(second);
+            return n;
         }
 
         internal Node SplitWall(Wall w, float along)
@@ -396,7 +453,34 @@ namespace Handyman
                 if (r.Length < MinRoadLength) throw new LayoutException($"Road \"{r.Id}\" would be shorter than {MinRoadLength} m");
                 if (r.Width <= 0) throw new LayoutException($"Road \"{r.Id}\" needs a positive width");
                 if (r.MinRadius < r.Width / 2) throw new LayoutException($"Road \"{r.Id}\" would bend tighter than half its width ({r.Width / 2:0.##} m)");
+                if (roads.FirstOrDefault(o => o != r && Cross(r, o)) is { } other)
+                    throw new LayoutException($"Road \"{r.Id}\" would cross road \"{other.Id}\" without a shared node");
             }
+        }
+
+        // Whether two roads' centre lines cross away from their ends. Touching at an end isn't crossing.
+        static bool Cross(Road r, Road o)
+        {
+            static Rect Hull(Road x) => Rect.MinMaxRect(
+                Mathf.Min(x.Start.Position.x, x.StartControl.x, x.EndControl.x, x.End.Position.x) - 0.1f, Mathf.Min(x.Start.Position.y, x.StartControl.y, x.EndControl.y, x.End.Position.y) - 0.1f,
+                Mathf.Max(x.Start.Position.x, x.StartControl.x, x.EndControl.x, x.End.Position.x) + 0.1f, Mathf.Max(x.Start.Position.y, x.StartControl.y, x.EndControl.y, x.End.Position.y) + 0.1f);
+            static float Cross2(Vector2 u, Vector2 v) => u.x * v.y - u.y * v.x;
+            if (!Hull(r).Overlaps(Hull(o))) return false;
+            var a = LayoutGeometry.Centreline(r);
+            var b = LayoutGeometry.Centreline(o);
+            var ends = new[] { r.Start.Position, r.End.Position, o.Start.Position, o.End.Position };
+            for (int i = 0; i + 1 < a.Count; i++)
+                for (int j = 0; j + 1 < b.Count; j++)
+                {
+                    Vector2 d1 = a[i + 1].p - a[i].p, d2 = b[j + 1].p - b[j].p, q = b[j].p - a[i].p;
+                    float den = Cross2(d1, d2);
+                    if (Mathf.Abs(den) < 1e-9f) continue;
+                    float s = Cross2(q, d2) / den, u = Cross2(q, d1) / den;
+                    if (s < 0 || s > 1 || u < 0 || u > 1) continue;
+                    var x = a[i].p + d1 * s;
+                    if (ends.All(e => Vector2.Distance(e, x) > MinRoadLength)) return true;
+                }
+            return false;
         }
 
         internal void Validate(IEnumerable<Wall> changed)
