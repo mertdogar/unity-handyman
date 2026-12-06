@@ -2,6 +2,9 @@
     "name": "Handyman.Tests.PlayMode",
     "rootNamespace": "Handyman.Tests",
     "references": [
+        "Handyman.Core",
+        "Handyman.Building",
+        "Handyman.BuildMode",
         "Handyman.Vehicles",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

@@ -9,6 +9,8 @@ namespace Handyman
         public string id = "default";
         [Tooltip("The driving surface, the dashed centre line and the strips along both edges.")]
         public Material surface, markings, kerbs;
+        [Tooltip("Set on each road's collider. Its dynamic friction is the grip vehicles get on the road; empty uses Unity's default (0.6).")]
+        public PhysicsMaterial physicsMaterial;
         [Tooltip("Default for newly drawn roads.")]
         public float width = 6;
     }

@@ -173,6 +173,24 @@ namespace Handyman.Tests
         }
 
         [Test]
+        public void AnObjectMovedInTheSceneStaysThroughOtherEditsUntilReset()
+        {
+            var id = H.Execute(new PlaceObject("sofa", new Vector2(1, 1))).ObjectId;
+            var go = view.GetInstance(id);
+            go.transform.localPosition = new Vector3(5, 0, 5);
+            H.Execute(new PlaceObject("sofa", new Vector2(8, 8)));
+            H.Undo();
+            Assert.AreEqual(new Vector3(5, 0, 5), go.transform.localPosition);
+
+            view.ResetObjects();
+            Assert.AreEqual(new Vector3(1, 0, 1), go.transform.localPosition);
+
+            go.transform.localPosition = new Vector3(5, 0, 5);
+            H.Execute(new SetObjectTransform(id, new Vector2(3, 2), 0, Vector3.one, 0));
+            Assert.AreEqual(new Vector3(3, 0, 2), go.transform.localPosition);
+        }
+
+        [Test]
         public void UnrelatedEditsKeepEveryInstance()
         {
             var w = H.Execute(new AddWall(Vector2.zero, new Vector2(4, 0), 0.2f, 2.7f)).WallId;
@@ -491,6 +509,29 @@ namespace Handyman.Tests
                 Object.DestroyImmediate(style.surface);
                 Object.DestroyImmediate(style.markings);
                 Object.DestroyImmediate(style.kerbs);
+                Object.DestroyImmediate(style);
+            }
+        }
+
+        [Test]
+        public void ARoadsColliderGripsWithItsStylesPhysicsMaterial()
+        {
+            var style = ScriptableObject.CreateInstance<RoadStyle>();
+            style.id = "tarmac";
+            style.physicsMaterial = new PhysicsMaterial { dynamicFriction = 0.9f };
+            try
+            {
+                view.RoadStyles.Add(style);
+                var tarmac = H.Execute(new AddRoad(Vector2.zero, new Vector2(10, 0), 6, "tarmac")).RoadId;
+                var plain = H.Execute(new AddRoad(new Vector2(0, 20), new Vector2(10, 20), 6)).RoadId;
+                var collider = view.GetInstance(tarmac).GetComponent<BoxCollider>();
+                Assert.AreSame(style.physicsMaterial, collider.sharedMaterial);
+                Assert.AreEqual(0.9f, Vehicle.GripOf(collider));
+                Assert.AreEqual(Vehicle.DefaultGrip, Vehicle.GripOf(view.GetInstance(plain).GetComponent<BoxCollider>()));
+            }
+            finally
+            {
+                Object.DestroyImmediate(style.physicsMaterial);
                 Object.DestroyImmediate(style);
             }
         }

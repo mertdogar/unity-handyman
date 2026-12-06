@@ -101,6 +101,7 @@ Add it to the GameObject whose local floor plane holds the building.
 | `string[] GetAnimations(string objectId)` | Clips the placed object's legacy `Animation` component can play; empty without one |
 | `string GetAnimation(string objectId)` | The clip it plays: its `animation` data (`AnimationKey`) when the clip exists, else the component's default clip |
 | `void Rebuild()` | Rebuilds everything (after changing a style's materials or models) |
+| `void ResetObjects()` | Puts every placed object back where the layout has it and stops its non-kinematic rigidbodies; Build mode calls it on entering. Edits move only the objects whose placement they change. |
 | `WallStyle StyleFor(Wall wall)`, `RoadStyle StyleFor(Road road)` | The style a wall or road uses |
 | `OpenDoor(id)`, `CloseDoor(id)`, `ToggleDoor(id)`, `GetDoorState(id)` | Doors take `DoorSeconds` (0.25 s) to swing. `DoorState`: `Closed`, `Opening`, `Open`, `Closing`. |
 | `event Action<LayoutElement> Spawned` | A wall, opening, road or placed object was built |
@@ -110,7 +111,7 @@ Add it to the GameObject whose local floor plane holds the building.
 
 `LayoutElement` (on every built GameObject): `Kind` (`Wall`, `Opening`, `PlacedObject`, `Road`) and `Id`.
 
-A road is one flat mesh with three submeshes (surface, centre-line markings, kerb strips) and one `BoxCollider` 0.02 m deep on the floor, so a downward raycast hits it and its `LayoutElement` reports `Road`.
+A road is one flat mesh with three submeshes (surface, centre-line markings, kerb strips) and one `BoxCollider` 0.02 m deep on the floor, with its style's physics material, so a downward raycast hits it and its `LayoutElement` reports `Road`.
 
 ## Assets: WallStyle, RoadStyle and Catalog
 
@@ -132,6 +133,7 @@ A road is one flat mesh with three submeshes (surface, centre-line markings, ker
 | Id | `default` | What roads store; unique among a view's road styles |
 | Surface, Markings, Kerbs | none | Materials for the driving surface, the dashed centre line and the strip along each edge; empty uses the pipeline's default |
 | Width | 6 | For newly drawn roads |
+| Physics Material | none | Set on each road's collider; its dynamic friction is the grip vehicles get on the road. Empty uses Unity's default (0.6) |
 
 **Catalog** (Create → Handyman → Catalog): a list of **Placeables**, plus `Find(id)`.
 
@@ -169,7 +171,7 @@ Add it next to the `LayoutView`.
 
 | Member | |
 |---|---|
-| `Enter()`, `Exit()`, `bool Active` | Switch modes; raise `Entered` / `Exited` |
+| `Enter()`, `Exit()`, `bool Active` | Switch modes; raise `Entered` / `Exited`. `Enter` first calls `View.ResetObjects()`, returning vehicles to where they're parked |
 | `SetTool(BuildTool)`, `BuildTool Tool` | `Select`, `Wall`, `Window`, `Door`, `Object`, `Room`, `Road` |
 | `SetActivePlaceable(Placeable)`, `Placeable ActivePlaceable` | Picks the Object tool's item |
 | `Select(Selection)`, `Selection Selection` | `Selection` has `Kind` (`None`, `Wall`, `Opening`, `Node`, `PlacedObject`, `Room`, `Road`) and `Id` |

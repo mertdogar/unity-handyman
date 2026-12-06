@@ -37,13 +37,15 @@ namespace Handyman.Tests
             return g;
         }
 
-        Vehicle Car(Vector3 position)
+        // Lift raises the wheels and body above the origin, as a placeable's prefab has its origin on the floor.
+        Vehicle Car(Vector3 position, float lift = 0, Transform parent = null)
         {
             var go = new GameObject("Car");
             go.SetActive(false);
+            go.transform.SetParent(parent, false);
             go.transform.position = position;
             var box = go.AddComponent<BoxCollider>();
-            box.center = new Vector3(0, 0.25f, 0);
+            box.center = new Vector3(0, 0.25f + lift, 0);
             box.size = new Vector3(1.8f, 0.6f, 4.2f);
             go.AddComponent<Rigidbody>().mass = 1200;
             foreach (var x in new[] { -0.8f, 0.8f })
@@ -51,7 +53,7 @@ namespace Handyman.Tests
             {
                 var w = new GameObject("Wheel").AddComponent<VehicleWheel>();
                 w.transform.SetParent(go.transform, false);
-                w.transform.localPosition = new Vector3(x, 0, z);
+                w.transform.localPosition = new Vector3(x, lift, z);
                 w.steer = z > 0;
                 w.drive = w.handbrake = z < 0;
             }
@@ -163,6 +165,84 @@ namespace Handyman.Tests
             yield return Run(2, (road, new DriverInput(throttle: 1)), (ice, new DriverInput(throttle: 1)));
 
             Assert.Less(ice.ForwardSpeed, road.ForwardSpeed * 0.5f);
+        }
+
+        [UnityTest]
+        public IEnumerator EnteringBuildModeBringsADrivenVehicleBackToWhereItIsParkedAndStopsIt()
+        {
+            Ground(Vector3.zero, new Vector3(400, 1, 400));
+            var shelf = new GameObject("Prefabs");
+            shelf.SetActive(false);
+            made.Add(shelf);
+            var prefab = Car(Vector3.zero, 0.5f, shelf.transform);
+            prefab.GetComponent<Rigidbody>().interpolation = RigidbodyInterpolation.Interpolate;
+            var catalog = ScriptableObject.CreateInstance<Catalog>();
+            catalog.placeables.Add(new Placeable { id = "car", prefab = prefab.gameObject });
+            made.Add(catalog);
+
+            var root = new GameObject("Layout");
+            root.SetActive(false);
+            made.Add(root);
+            var view = root.AddComponent<LayoutView>();
+            view.Catalog = catalog;
+            var id = view.History.Execute(new PlaceObject("car", new Vector2(3, 4), 90)).ObjectId;
+            var controller = root.AddComponent<BuildModeController>();
+            controller.View = view;
+            controller.StartInBuildMode = false;
+            // As a host turns its driver off on entering Build mode.
+            controller.Entered += () => view.GetInstance(id).GetComponent<Vehicle>().Input = default;
+            root.SetActive(true);
+            var car = view.GetInstance(id).GetComponent<Vehicle>();
+            var body = car.GetComponent<Rigidbody>();
+
+            var saved = view.Save();
+            int changes = 0;
+            view.History.Changed += () => changes++;
+            yield return Run(1, (car, default));
+            yield return Run(2, (car, new DriverInput(throttle: 1, steer: 0.5f)));
+            Assert.Greater(Vector3.Distance(car.transform.position, new Vector3(3, 0, 4)), 5);
+            Assert.AreEqual(0, changes, "driving is not an edit");
+            Assert.AreEqual(saved, view.Save());
+            Assert.IsFalse(view.History.CanRedo);
+
+            controller.Enter();
+            controller.enabled = false;
+            Assert.AreSame(car, view.GetInstance(id).GetComponent<Vehicle>());
+            Assert.AreEqual(new Vector3(3, 0, 4), car.transform.position);
+            Assert.AreEqual(90f, Yaw(car), 1e-3);
+            Assert.AreEqual(Vector3.zero, body.linearVelocity);
+            Assert.AreEqual(Vector3.zero, body.angularVelocity);
+
+            yield return Run(1);
+            Assert.Less(Vector2.Distance(new Vector2(car.transform.position.x, car.transform.position.z), new Vector2(3, 4)), 0.05f);
+            Assert.AreEqual(90f, Yaw(car), 1);
+            Assert.Less(body.linearVelocity.magnitude, 0.05f);
+            Assert.AreEqual(saved, view.Save());
+        }
+
+        [UnityTest]
+        public IEnumerator WheelsGripWithTheirRoadStyleOnTheRoadAndTheGroundOffIt()
+        {
+            Ground(Vector3.zero, new Vector3(100, 1, 100), 0.3f);
+            var style = ScriptableObject.CreateInstance<RoadStyle>();
+            style.physicsMaterial = new PhysicsMaterial { dynamicFriction = 1, staticFriction = 1 };
+            made.Add(style.physicsMaterial);
+            made.Add(style);
+            var root = new GameObject("Layout");
+            made.Add(root);
+            var view = root.AddComponent<LayoutView>();
+            view.DefaultRoadStyle = style;
+            var road = view.History.Execute(new AddRoad(new Vector2(-1.5f, -10), new Vector2(-1.5f, 10), 3)).RoadId;
+            var car = Car(Vector3.up);
+            yield return Run(2, (car, default));
+
+            foreach (var w in car.Wheels)
+            {
+                bool onRoad = w.transform.position.x < 0;
+                Assert.AreEqual(onRoad ? 1 : 0.3f, w.Grip, 1e-5f);
+                var element = w.Surface.GetComponentInParent<LayoutElement>();
+                Assert.AreEqual(onRoad ? road : null, element ? element.Id : null);
+            }
         }
     }
 }
