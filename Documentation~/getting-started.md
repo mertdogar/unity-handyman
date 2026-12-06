@@ -4,7 +4,7 @@ In this tutorial you add Handyman to an empty scene. You'll make a wall style an
 
 You need Unity 6000.0 or later with Handyman installed (see [Install](../README.md#install)) and **Active Input Handling** set to **Input System Package (New)** or **Both**. Any render pipeline works.
 
-> Want to see the finished thing first? Import the **Furnished House** sample from the Package Manager and press Play.
+> Want to see the finished thing first? Import the **Furnished House** sample from the Package Manager and press Play. For roads and driving, import **Race Track**.
 
 ## 1. Prepare a scene
 
@@ -146,6 +146,71 @@ public class SaveHouse : MonoBehaviour
 ```
 
 Loading checks every reference and rule and throws `LayoutException` rather than guessing, so a broken or hand-edited file never half-loads.
+
+## 10. Lay a road and drive on it
+
+> The **Race Track** sample has all of this built: curved roads with junctions, a named track and a car to get in. Import it from the Package Manager and press Play.
+
+A road style is the look, width and grip of roads.
+
+1. Choose **Create → Handyman → Road Style**. Name it `Tarmac` and set **Id** to `tarmac`. Assign **Surface**, **Markings** and **Kerbs** materials if you have them, and a physics material with **Dynamic Friction** `1` to **Physics Material** for grip.
+2. On `House`, assign `Tarmac` to **Default Road Style**.
+3. Press **Play** and click **Road** in the panel. Click on the floor point by point; the road curves smoothly through them, and Shift lays a straight one. Ending on another road's curve splits it into a T junction.
+
+A vehicle is a placeable whose prefab carries a `Vehicle`:
+
+1. Make a prefab with its origin on the floor: a **Rigidbody** (**Mass** `1200`, **Automatic Center Of Mass** off, **Center Of Mass** `(0, 0.35, 0)`), **Vehicle**, and **Player Driver** turned off. Give it a body with a collider.
+2. Add an empty child at each wheel, about `0.6` m up, with **Vehicle Wheel**: **Steer** on the front two, **Drive** on all four, **Handbrake** on the rear two.
+3. Add it to `My Catalog` with **Category** `Vehicles`, and place it on your road.
+
+Getting in is your game's, like walking. Turn the vehicle's `PlayerDriver` on and your player off, and back again. Entering Build mode puts every vehicle back where it's parked, so get out then too:
+
+```csharp
+using Handyman;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+public class GetInTheCar : MonoBehaviour
+{
+    public BuildModeController builder;
+    public GameObject player;   // your character
+    public float reach = 4;
+
+    PlayerDriver driving;
+
+    void Awake() => builder.Entered += GetOut;
+
+    void Update()
+    {
+        var keys = Keyboard.current;
+        if (keys == null || builder.Active || !keys.eKey.wasPressedThisFrame) return;
+        if (driving) GetOut();
+        else GetIn();
+    }
+
+    void GetIn()
+    {
+        foreach (var d in builder.View.GetComponentsInChildren<PlayerDriver>())
+            if (Vector3.Distance(d.transform.position, player.transform.position) < reach) driving = d;
+        if (!driving) return;
+        driving.enabled = true;
+        player.SetActive(false);
+    }
+
+    void GetOut()
+    {
+        if (!driving) return;
+        driving.enabled = false;
+        player.transform.position = driving.transform.position - driving.transform.right * 2.5f + Vector3.up;
+        player.SetActive(true);
+        driving = null;
+    }
+}
+```
+
+Point your camera at the vehicle while you drive; the Race Track sample's `SampleFollowCamera` swings round behind it. Press **Play**, **Tab** to walk to the car and **E** to get in. **W**/**S** drive and brake, **A**/**D** steer and **Space** is the handbrake. Press **Tab** again: the car is back where you placed it.
+
+To race on it, click **Track** in the panel, click the roads of a loop in driving order and name it. The track shows its start line, and `layout.DistanceAlong(track, point)` tells your game how far round the lap a car is.
 
 ## What you built
 

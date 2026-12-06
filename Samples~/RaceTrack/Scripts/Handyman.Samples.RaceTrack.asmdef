@@ -1,0 +1,14 @@
+{
+    "name": "Handyman.Samples.RaceTrack",
+    "rootNamespace": "Handyman.Samples.RaceTrack",
+    "references": ["Handyman.Core", "Handyman.Building", "Handyman.BuildMode", "Handyman.Vehicles", "Unity.InputSystem"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
